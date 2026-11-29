@@ -44,3 +44,4 @@ Ouvrez **Comptes et rôles** pour chercher un compte par nom ou adresse et lui a
 - **Tour déjà clôturé** — actualisez la simulation et vérifiez le numéro du tour avant toute nouvelle saisie.
 - **Serveur indisponible** — vérifiez l’URL, la connexion et l’état du projet Free. La démo reste accessible sans serveur.
 - **Compte non confirmé** — vérifiez votre boîte de réception ou demandez à l’administrateur de provisionner le compte.
+- **Changer de projet sur un appareil déjà configuré** — effacez les données locales du site ou de l’application, puis ouvrez de nouveau la configuration. Cette opération efface aussi la progression de démonstration sur cet appareil.
