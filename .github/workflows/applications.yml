@@ -45,15 +45,29 @@ jobs:
         shell: pwsh
         run: |
           flutter build windows --release --dart-define="SUPABASE_URL=$env:BW_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$env:BW_KEY"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nsisZip = Join-Path $env:RUNNER_TEMP 'nsis-3.13.zip'
+          $nsisDir = Join-Path $env:RUNNER_TEMP 'nsis'
+          curl.exe -fsSL --retry 2 --max-time 90 'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip' -o $nsisZip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $nsisZip -Algorithm SHA256).Hash -ne 'BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8') {
+            throw 'Empreinte NSIS inattendue.'
+          }
+          Expand-Archive -LiteralPath $nsisZip -DestinationPath $nsisDir
+          $bundle = 'build/windows/x64/runner/Release'
+          $setup = 'Business-War-Windows-x64-Setup.exe'
+          ./packaging/windows/Build-Installer.ps1 -MakeNsis (Join-Path $nsisDir 'nsis-3.13/makensis.exe') -Bundle $bundle -Output $setup
+          ./packaging/windows/Test-Installer.ps1 -Installer $setup -Bundle $bundle -ScratchRoot $env:RUNNER_TEMP
           New-Item -ItemType Directory -Force packaging/windows/application | Out-Null
-          Copy-Item -Recurse build/windows/x64/runner/Release/* packaging/windows/application/
-          Compress-Archive -Path packaging/windows/* -DestinationPath Business-War-Windows-x64.zip
+          Copy-Item -Recurse "$bundle/*" packaging/windows/application/
+          Compress-Archive -Path packaging/windows/Installer.ps1,packaging/windows/application -DestinationPath Business-War-Windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Business-War-${{ matrix.plateforme }}
           path: |
             Business-War-*.zip
             Business-War-*.tar.gz
+            Business-War-*.exe
           if-no-files-found: error
           retention-days: 14
   android:
