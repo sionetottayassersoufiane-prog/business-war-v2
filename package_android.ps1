@@ -41,13 +41,13 @@ if ($LASTEXITCODE) { throw 'Compilation DEX impossible.' }
 @'
 import sys
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
+from zipfile import ZipFile, ZIP_DEFLATED
 apk, classes, lib = map(Path, sys.argv[1:])
 with ZipFile(apk, "a", ZIP_DEFLATED) as archive:
     for file in sorted(classes.glob("classes*.dex")):
         archive.write(file, file.name)
     for file in sorted((lib / "arm64-v8a").glob("*.so")):
-        archive.write(file, f"lib/arm64-v8a/{file.name}", ZIP_STORED)
+        archive.write(file, f"lib/arm64-v8a/{file.name}")
 '@ | python - $unsigned $dex $native
 if ($LASTEXITCODE) { throw 'Assemblage des fichiers APK impossible.' }
 & "$BuildTools/zipalign.exe" -P 16 -f 4 $unsigned $aligned
