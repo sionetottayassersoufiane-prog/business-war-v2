@@ -1,5 +1,15 @@
 # Business War 2.0
 
+## Jouer ou installer
+
+- **Windows x64** — [Télécharger l’installateur .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-2.0-Windows-x64-Setup.exe). Ouvrez le fichier et cliquez sur **Terminer** pour lancer Business War après l’installation.
+- **Android** — [Télécharger le fichier .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-2.0.apk). Ouvrez le fichier téléchargé sur votre téléphone pour installer l’application.
+- **Navigateur, iPhone et iPad** — [Ouvrir le jeu](https://sionetottayassersoufiane-prog.github.io/business-war-v2/), puis cliquer sur **Essayer la démonstration**.
+- **Linux x64** — [Télécharger le paquet Linux](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-Linux-x64.tar.gz).
+- **macOS** — [Télécharger l’application pour Intel et Apple Silicon](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-macOS.zip).
+
+Retrouvez aussi l’archive complète dans les [téléchargements de la version 2.0.0](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/v2.0.0).
+
 Business War 2.0 est une simulation de gestion d’entreprise destinée à l’enseignement. Des équipes dirigent des entreprises concurrentes, choisissent un prix, un volume de production, des budgets de marketing et de qualité, ainsi qu’un montant d’emprunt. Le professeur clôture les tours et compare les résultats avec la classe.
 
 **Fondateur**  

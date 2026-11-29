@@ -12,8 +12,8 @@ Si le serveur n’a pas été intégré à votre application, choisissez **Confi
 | --- | --- |
 | Web | Ouvrez l’adresse HTTPS fournie par le professeur. Pour une archive locale, extrayez le dossier Web et suivez le README d’APPLICATIONS.zip pour le servir sur localhost. |
 | iPhone ou iPad | Ouvrez le site HTTPS dans Safari. Touchez **Partager**, puis **Sur l’écran d’accueil** et **Ajouter**. Le premier lancement charge les ressources. La démonstration peut ensuite fonctionner hors ligne si Safari conserve le cache. |
-| Android | Si l’APK figure dans le rapport, ouvrez-le après extraction. Autorisez l’installation depuis la source utilisée si Android le demande. Lors d’une mise à jour, l’APK doit utiliser le même certificat et un numéro de version compatible. |
-| Windows | Si le dossier Windows figure dans le rapport, extrayez-le entièrement. Démarrez l’exécutable dans le sous-dossier **application** ou utilisez **Installer.ps1** pour ajouter un raccourci utilisateur. Gardez les DLL et le dossier **data** près de l’exécutable. |
+| Android | [Téléchargez l’APK](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-2.0.apk) directement sur le téléphone et ouvrez le fichier. Lors d’une mise à jour, l’APK doit utiliser le même certificat et un numéro de version compatible. |
+| Windows | [Téléchargez l’installateur .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-2.0-Windows-x64-Setup.exe), ouvrez-le et cliquez sur **Terminer** pour lancer le jeu après l’installation. Ensuite, retrouvez **Business War 2.0** dans le menu Démarrer. Dans l’archive complète, l’exécutable portable se trouve dans **Windows-x64/application/business_war.exe**. |
 | Linux et macOS | Référez-vous au rapport pour la disponibilité des binaires. La version Web est également utilisable dans un navigateur compatible. |
 
 ## Étudiant
