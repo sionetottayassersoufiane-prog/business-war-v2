@@ -73,6 +73,7 @@ jobs:
           path: build/web
   deploiement:
     needs: web
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
