@@ -1,0 +1,85 @@
+name: Vérification et publication Web
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: bw-web-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - run: npm ci
+      - run: npm test
+      - run: flutter pub get
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+  backend:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.BW_DEPLOY_DATABASE == 'true'
+    needs: verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BW_DATABASE_URL: ${{ secrets.BW_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.39.2'
+      - name: Appliquer les migrations versionnées
+        run: |
+          test -n "$BW_DATABASE_URL"
+          supabase db push --db-url "$BW_DATABASE_URL" --yes
+  web:
+    needs: [verification, backend]
+    if: always() && needs.verification.result == 'success' && (needs.backend.result == 'success' || needs.backend.result == 'skipped') && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.BW_DEPLOY_PAGES == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+        id: pages
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - name: Compiler Flutter Web
+        env:
+          SUBPATH: ${{ steps.pages.outputs.base_path }}
+          SUPABASE_URL: ${{ vars.BW_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.BW_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          flutter pub get
+          flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
+            --base-href "$SUBPATH/" --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_KEY"
+          node scripts/package-web.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+  deploiement:
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
