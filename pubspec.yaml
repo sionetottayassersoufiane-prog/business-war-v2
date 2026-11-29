@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   http: ^1.6.0
   shared_preferences: ^2.5.6
+  # Version Android compatible avec la configuration Gradle 9.1.
+  shared_preferences_android: 2.4.28
   web_socket_channel: ^3.0.3
 dev_dependencies:
   flutter_test:
@@ -18,3 +20,4 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+
