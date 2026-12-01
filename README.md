@@ -1,6 +1,32 @@
-# Business War 2.0
+# Business War Arena
 
-## Jouer ou installer
+Business War Arena est une simulation de gestion d’entreprise pour la classe. Les équipes dirigent des entreprises concurrentes. Avec l’édition Arena 1.1.0, plusieurs professeurs se connectent au même serveur et gèrent chacun leurs parties.
+
+## Télécharger Arena 1.1.0
+
+- **Windows 64 bits** — [Télécharger l’application .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.1.0/Business-War-Arena-1.1.0-Windows.exe). Double-cliquez sur le fichier pour démarrer.
+- **Android ARM64** — [Télécharger l’application .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.1.0/Business-War-Arena-1.1.0-Android.apk). Ouvrez le fichier sur votre téléphone pour l’installer.
+- **Mac Intel et Apple Silicon** — [Télécharger l’application Mac](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.1.0/Business-War-Arena-1.1.0-Mac.zip). Décompressez le dossier, puis ouvrez **Business War.app**.
+- **Tous les fichiers** — [Ouvrir la publication Arena 1.1.0](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.1.0).
+
+[Voir le code source de l’édition Arena](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs).
+
+![Écran d’accueil d’Arena 1.1.0 et accès professeur](docs/arena-accueil.png)
+
+## Inviter des professeurs
+
+1. Le professeur qui a initialisé le serveur clique sur **Inviter des professeurs** dans **Mes parties**.
+2. Chaque collègue ouvre la même adresse et utilise **Créer un compte professeur** dans le bloc **Espace professeur**.
+3. Les élèves ouvrent l’adresse du serveur Arena avec les accès fournis par leur professeur.
+
+**Fondateur**
+
+SIONE Totta Yasser Soufiane, étudiant en cycle ingénieur Informatique, Intelligence Artificielle et Applications à 2iE.
+
+## Archives de Business War 2.0
+
+<details>
+<summary>Accéder aux fichiers et à la démonstration de la version 2.0.0</summary>
 
 - **Windows x64** — [Télécharger l’installateur .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-2.0-Windows-x64-Setup.exe). Ouvrez le fichier et cliquez sur **Terminer** pour lancer Business War après l’installation.
 - **Android** — [Télécharger le fichier .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/v2.0.0/Business-War-2.0.apk). Ouvrez le fichier téléchargé sur votre téléphone pour installer l’application.
@@ -11,9 +37,6 @@
 Retrouvez aussi l’archive complète dans les [téléchargements de la version 2.0.0](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/v2.0.0).
 
 Business War 2.0 est une simulation de gestion d’entreprise destinée à l’enseignement. Des équipes dirigent des entreprises concurrentes, choisissent un prix, un volume de production, des budgets de marketing et de qualité, ainsi qu’un montant d’emprunt. Le professeur clôture les tours et compare les résultats avec la classe.
-
-**Fondateur**  
-SIONE Totta Yasser Soufiane, étudiant en cycle ingénieur Informatique, Intelligence Artificielle et Applications à 2iE.
 
 L’application est gratuite. Le projet ne prévoit ni abonnement, ni publicité, ni paiement intégré. Les comptes, les simulations et la synchronisation de classe utilisent le forfait Free de Supabase lorsqu’un projet est configuré.
 
@@ -30,3 +53,5 @@ En classe, connectez-vous au projet indiqué par votre professeur. Un étudiant 
 - **Documentation/** contient les guides, l’architecture, les procédures d’exploitation et le rapport de vérification.
 
 L’état des compilations, de l’hébergement et des vérifications figure dans le **Rapport de livraison**. Pour le code téléchargé séparément, voir [la documentation du dépôt](docs/README.md).
+
+</details>
