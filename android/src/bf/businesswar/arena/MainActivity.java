@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
 
     private void startEngine() {
         try {
-            File dir = new File(getFilesDir(), "moteur-2");
+            File dir = new File(getFilesDir(), "moteur-3");
             if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Dossier local indisponible.");
             File marker = new File(dir, ".ready");
             if (!marker.isFile()) {

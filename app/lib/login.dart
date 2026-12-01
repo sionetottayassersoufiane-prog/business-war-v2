@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Text('Connexion', style: TextStyle(fontSize: 34, letterSpacing: -1.4, fontWeight: FontWeight.w800, color: scheme.onSurface)),
           const SizedBox(height: 8),
-          Text('Utilise les accès remis par ton professeur.', style: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant)),
+          Text('Connecte-toi pour retrouver tes parties.', style: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant)),
           const SizedBox(height: 30),
           TextField(
             controller: user,
@@ -111,9 +111,28 @@ class _LoginScreenState extends State<LoginScreen> {
             onPressed: busy ? null : _login,
             child: Padding(padding: const EdgeInsets.all(15), child: Text(busy ? 'Connexion…' : 'Se connecter')),
           ),
-          TextButton(
-            onPressed: busy ? null : _registerProfessor,
-            child: const Text('Créer un compte professeur'),
+          const SizedBox(height: 18),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Espace professeur', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: scheme.onSurface)),
+                const SizedBox(height: 5),
+                Text('Tu as reçu un code d’invitation ? Crée ton compte pour gérer tes propres parties.',
+                  style: TextStyle(color: scheme.onSurfaceVariant)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : _registerProfessor,
+                  icon: const Icon(Icons.person_add_alt_1_outlined),
+                  label: const Text('Créer un compte professeur'),
+                ),
+              ]),
+            ),
           ),
           const SizedBox(height: 14),
           ExpansionTile(
@@ -191,7 +210,10 @@ class _LoginScreenState extends State<LoginScreen> {
               letterSpacing: wide ? -7 : -2.7,
               fontWeight: FontWeight.w900,
             )),
-            SizedBox(height: wide ? 29 : 16),
+            SizedBox(height: wide ? 18 : 12),
+            Text('Arena', style: TextStyle(color: bwTeal, fontSize: wide ? 28 : 20,
+              fontWeight: FontWeight.w800)),
+            SizedBox(height: wide ? 18 : 12),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 330),
               child: Text('Dirige ton entreprise. Prends des décisions. Affronte le marché.',

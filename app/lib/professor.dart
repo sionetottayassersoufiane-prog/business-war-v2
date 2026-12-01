@@ -133,8 +133,6 @@ class _ProfessorHomeState extends State<ProfessorHome> {
         actions: [
           IconButton(tooltip: 'Thème', icon: const Icon(Icons.brightness_6), onPressed: s.toggleTheme),
           IconButton(tooltip: 'Mon profil', icon: const Icon(Icons.manage_accounts), onPressed: _profile),
-          if (s.user?['canInviteProfessors'] == true)
-            IconButton(tooltip: 'Inviter des professeurs', icon: const Icon(Icons.person_add_alt_1_outlined), onPressed: _inviteProfessors),
           IconButton(tooltip: 'Changer mon mot de passe', icon: const Icon(Icons.key), onPressed: () => changePasswordDialog(context, s)),
           IconButton(tooltip: 'Se déconnecter', icon: const Icon(Icons.logout), onPressed: s.logout),
         ],
@@ -164,15 +162,25 @@ class _ProfessorHomeState extends State<ProfessorHome> {
                                   const SizedBox(height: 13),
                                   const Text('Prépare la simulation, lance les années et suis le classement.', style: TextStyle(color: Color(0xFFE0E9F8), fontSize: 16)),
                                   const SizedBox(height: 24),
-                                  FilledButton.icon(
-                                    style: FilledButton.styleFrom(backgroundColor: bwLime, foregroundColor: bwBg),
-                                    icon: const Icon(Icons.add),
-                                    label: const Text('Nouvelle partie'),
-                                    onPressed: () async {
-                                      final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => CreateGameScreen(session: s)));
-                                      if (created == true) _load();
-                                    },
-                                  ),
+                                  Wrap(spacing: 12, runSpacing: 12, children: [
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(backgroundColor: bwLime, foregroundColor: bwBg),
+                                      icon: const Icon(Icons.add),
+                                      label: const Text('Nouvelle partie'),
+                                      onPressed: () async {
+                                        final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => CreateGameScreen(session: s)));
+                                        if (created == true) _load();
+                                      },
+                                    ),
+                                    if (s.user?['canInviteProfessors'] == true)
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white,
+                                          side: const BorderSide(color: Color(0xFF9CAFC7))),
+                                        icon: const Icon(Icons.person_add_alt_1_outlined),
+                                        label: const Text('Inviter des professeurs'),
+                                        onPressed: _inviteProfessors,
+                                      ),
+                                  ]),
                                 ]),
                               )),
                               const SizedBox(height: 28),

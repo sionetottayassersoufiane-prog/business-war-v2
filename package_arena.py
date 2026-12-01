@@ -6,8 +6,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parent
-WINDOWS_EXE = "Business-War-Arena-Multi-Professeurs.exe"
-MAC_ARCHIVE = "Business-War-Arena-MacBook-Multi-Professeurs.zip"
+WINDOWS_EXE = "Business-War-Arena-1.1.0-Windows.exe"
+MAC_ARCHIVE = "Business-War-Arena-1.1.0-Mac.zip"
 MAC_SERVER = "Business War.app/Contents/Resources/server/"
 
 
@@ -51,14 +51,14 @@ def bump_windows_launcher_version(after_payload):
     # The original launcher names its runtime directory after the assembly
     # version. Give this build a fresh directory and keep the existing data.
     old_assembly = pack("<IHHHHI", 0x8004, 1, 1, 1, 0, 0)
-    new_assembly = pack("<IHHHHI", 0x8004, 1, 1, 2, 0, 0)
+    new_assembly = pack("<IHHHHI", 0x8004, 1, 1, 3, 0, 0)
     old_file_version = pack("<IIIIII", 0xFEEF04BD, 0x10000, 0x10001, 0x10000, 0x10001, 0x10000)
-    new_file_version = pack("<IIIIII", 0xFEEF04BD, 0x10000, 0x10001, 0x20000, 0x10001, 0x20000)
+    new_file_version = pack("<IIIIII", 0xFEEF04BD, 0x10000, 0x10001, 0x30000, 0x10001, 0x30000)
     for old, new in ((old_assembly, new_assembly), (old_file_version, new_file_version)):
         if after_payload.count(old) != 1:
             raise ValueError("Version du lanceur Windows d’origine inattendue.")
         after_payload = after_payload.replace(old, new)
-    return after_payload.replace("1.1.1.0\0".encode("utf-16-le"), "1.1.2.0\0".encode("utf-16-le"))
+    return after_payload.replace("1.1.1.0\0".encode("utf-16-le"), "1.1.3.0\0".encode("utf-16-le"))
 
 
 def windows(reference, output):
