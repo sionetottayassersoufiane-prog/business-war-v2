@@ -14,12 +14,14 @@ function ensureOwner() {
     throw new Error('Configure PROFESSOR_PASSWORD avec au moins 12 caractères pour créer le compte professeur.');
   }
   const pw = configured || randomPassword(12);
+  if (!hosted) {
+    fs.writeFileSync(ownerPasswordFile, `Identifiant : professeur\nMot de passe provisoire : ${pw}\n\nChange-le dès la première connexion.\n`, { mode: 0o600 });
+  }
   db.prepare("INSERT INTO users(username,hash,role,name,must_change,created_at) VALUES('professeur',?,'professor','Professeur',1,?)").run(bcrypt.hashSync(pw, 10), Date.now());
   if (hosted) {
     console.log('Compte professeur créé. Le mot de passe initial est celui configuré chez l’hébergeur.');
     return;
   }
-  fs.writeFileSync(ownerPasswordFile, `Identifiant : professeur\nMot de passe provisoire : ${pw}\n\nChange-le dès la première connexion.\n`);
   console.log('\n=== Premier démarrage ===');
   console.log('Compte propriétaire créé.');
   console.log('Identifiant : professeur');

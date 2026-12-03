@@ -102,14 +102,21 @@ public final class MainActivity extends Activity {
             while ((line = reader.readLine()) != null) {
                 if (!line.startsWith("Mot de passe provisoire : ")) continue;
                 final String password = line.substring("Mot de passe provisoire : ".length());
-                new android.app.AlertDialog.Builder(this)
+                android.app.AlertDialog access = new android.app.AlertDialog.Builder(this)
                     .setTitle("Premier accès")
-                    .setMessage("Identifiant : professeur\nMot de passe provisoire : " + password)
-                    .setNeutralButton("Copier le mot de passe", (dialog, which) -> {
-                        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Business War",password));
-                    })
+                    .setMessage("Identifiant initial : professeur\n\nMot de passe provisoire : " + password)
+                    .setNeutralButton("Copier le mot de passe", null)
                     .setPositiveButton("Continuer", null).show();
+                TextView details = access.findViewById(android.R.id.message);
+                if (details != null) details.setTextIsSelectable(true);
+                android.widget.Button copy = access.getButton(android.content.DialogInterface.BUTTON_NEUTRAL);
+                copy.setOnClickListener(view -> {
+                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Business War", password));
+                        copy.setText("Copié");
+                    }
+                });
                 break;
             }
         } catch (java.io.IOException error) {
@@ -123,7 +130,7 @@ public final class MainActivity extends Activity {
 
     private void startEngine() {
         try {
-            File dir = new File(getFilesDir(), "moteur-3");
+            File dir = new File(getFilesDir(), "moteur-4");
             if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Dossier local indisponible.");
             File marker = new File(dir, ".ready");
             if (!marker.isFile()) {

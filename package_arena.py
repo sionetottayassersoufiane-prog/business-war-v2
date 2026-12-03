@@ -1,13 +1,16 @@
 from argparse import ArgumentParser
 from io import BytesIO
+from os import environ
 from pathlib import Path
-from struct import pack, unpack_from
+from struct import unpack_from
+from subprocess import run
+from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parent
-WINDOWS_EXE = "Business-War-Arena-1.1.0-Windows.exe"
-MAC_ARCHIVE = "Business-War-Arena-1.1.0-Mac.zip"
+WINDOWS_EXE = "Business-War-Arena-1.1.1-Windows.exe"
+MAC_ARCHIVE = "Business-War-Arena-1.1.1-Mac.zip"
 MAC_SERVER = "Business War.app/Contents/Resources/server/"
 
 
@@ -47,20 +50,6 @@ def refresh_server(base, target, prefix):
         target.write(file, name)
 
 
-def bump_windows_launcher_version(after_payload):
-    # The original launcher names its runtime directory after the assembly
-    # version. Give this build a fresh directory and keep the existing data.
-    old_assembly = pack("<IHHHHI", 0x8004, 1, 1, 1, 0, 0)
-    new_assembly = pack("<IHHHHI", 0x8004, 1, 1, 3, 0, 0)
-    old_file_version = pack("<IIIIII", 0xFEEF04BD, 0x10000, 0x10001, 0x10000, 0x10001, 0x10000)
-    new_file_version = pack("<IIIIII", 0xFEEF04BD, 0x10000, 0x10001, 0x30000, 0x10001, 0x30000)
-    for old, new in ((old_assembly, new_assembly), (old_file_version, new_file_version)):
-        if after_payload.count(old) != 1:
-            raise ValueError("Version du lanceur Windows d’origine inattendue.")
-        after_payload = after_payload.replace(old, new)
-    return after_payload.replace("1.1.1.0\0".encode("utf-16-le"), "1.1.3.0\0".encode("utf-16-le"))
-
-
 def windows(reference, output):
     image = reference.read_bytes()
     payload_magic = image.find(b"PK\x03\x04")
@@ -70,22 +59,27 @@ def windows(reference, output):
     end = payload_magic + old_length
     if image[end - 22:end - 18] != b"PK\x05\x06":
         raise ValueError("Format de la ressource Windows inattendu.")
-    updated_payload = BytesIO()
-    with ZipFile(BytesIO(image[payload_magic:end])) as old:
-        if "runtime/node.exe" not in old.namelist():
-            raise ValueError("Moteur Windows introuvable.")
-        with ZipFile(updated_payload, "w", ZIP_DEFLATED, compresslevel=9) as new:
-            refresh_server(old, new, "server/")
-    payload = updated_payload.getvalue()
-    with ZipFile(BytesIO(payload)) as check:
-        damaged_file = check.testzip()
-        if damaged_file:
-            raise ValueError("Fichier invalide dans la ressource Windows : " + damaged_file)
-    if len(payload) > old_length:
-        raise ValueError("La ressource dépasse le volume réservé dans le lanceur d’origine.")
-    start = payload_magic - 4
-    output.write_bytes(image[:start] + pack("<I", len(payload)) + payload +
-                       bytes(old_length - len(payload)) + bump_windows_launcher_version(image[end:]))
+    compiler = Path(environ["WINDIR"], "Microsoft.NET/Framework64/v4.0.30319/csc.exe")
+    source = ROOT / "windows"
+    with TemporaryDirectory(prefix="arena-runtime-", dir=output.resolve().parent) as stage:
+        payload = Path(stage) / "payload.zip"
+        with ZipFile(BytesIO(image[payload_magic:end])) as old:
+            if "runtime/node.exe" not in old.namelist():
+                raise ValueError("Moteur Windows introuvable.")
+            with ZipFile(payload, "w", ZIP_DEFLATED, compresslevel=9) as new:
+                refresh_server(old, new, "server/")
+        with ZipFile(payload) as check:
+            damaged_file = check.testzip()
+            if damaged_file:
+                raise ValueError("Fichier invalide dans la ressource Windows : " + damaged_file)
+        run([
+            str(compiler), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
+            "/codepage:65001", "/reference:System.IO.Compression.dll",
+            "/reference:System.IO.Compression.FileSystem.dll",
+            f"/out:{output}", f"/resource:{payload},BusinessWar.Payload",
+            f"/win32icon:{source / 'App.ico'}", f"/win32manifest:{source / 'App.manifest'}",
+            str(source / "Launcher.cs"),
+        ], check=True)
     print(WINDOWS_EXE, output.stat().st_size)
 
 
@@ -132,5 +126,5 @@ if __name__ == "__main__":
         android(args.destination)
     else:
         if not args.reference:
-            parser.error("--reference est nécessaire pour réutiliser le lanceur d’origine.")
+            parser.error("--reference est nécessaire pour récupérer les moteurs d’origine.")
         (windows if args.platform == "windows" else mac)(args.reference, args.destination)
