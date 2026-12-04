@@ -2,18 +2,22 @@
 
 Business War Arena est une simulation de gestion d’entreprise pour la classe. Les équipes dirigent des entreprises concurrentes. Plusieurs professeurs se connectent au même serveur et gèrent chacun leurs parties.
 
-## Télécharger Arena 1.1.1
+## Télécharger Arena 1.2.0
 
-- **Windows 64 bits** — [Télécharger l’application .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.1.1/Business-War-Arena-1.1.1-Windows.exe). Fermez Arena si une ancienne fenêtre est ouverte, puis double-cliquez sur le fichier.
-- **Android ARM64** — [Télécharger l’application .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.1.1/Business-War-Arena-1.1.1-Android.apk). Ouvrez le fichier sur votre téléphone pour l’installer.
-- **Mac Intel et Apple Silicon** — [Télécharger l’application Mac](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.1.1/Business-War-Arena-1.1.1-Mac.zip). Décompressez le dossier, puis ouvrez **Business War.app**.
-- **Tous les fichiers** — [Ouvrir la publication Arena 1.1.1](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.1.1).
+- **Windows 64 bits** — [Télécharger l’application .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Windows.exe). Fermez Arena si une ancienne fenêtre est ouverte, puis double-cliquez sur le fichier.
+- **Mac** — [Apple Silicon](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Mac-Apple-Silicon.zip) ou [Intel](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Mac-Intel.zip). Choisissez selon **À propos de ce Mac**. Décompressez le ZIP, puis ouvrez **Business War.app**.
+- **Android** — [Télécharger l’application .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Android.apk). Saisissez l’adresse du PC ou du Mac qui héberge Arena.
+- **Tous les fichiers** — [Ouvrir la publication Arena 1.2.0](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.2.0).
 
 [Voir le code source de l’édition Arena](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs).
 
-### Premier accès Windows
+### Premier accès et récupération
 
-La fenêtre Arena affiche l’identifiant initial **`professeur`** et le mot de passe provisoire généré sur l’ordinateur. Vous pouvez sélectionner le mot de passe ou le copier avant de cliquer sur **Ouvrir l’application**. Au premier accès, choisissez votre mot de passe personnel.
+Sur l’ordinateur qui héberge Arena, ouvrez l’application et choisissez le mot de passe du compte **`professeur`**. Pour récupérer un compte existant sous Windows, cliquez sur **Mot de passe professeur oublié**, puis choisissez votre nouveau mot de passe. Sur Mac, tapez **R**, puis **OUI** dans le Terminal d’Arena. La récupération conserve vos parties.
+
+### Rejoindre depuis un téléphone
+
+Reliez le téléphone au même Wi-Fi que le PC ou le Mac. Ouvrez l’adresse affichée sur l’ordinateur dans l’application Android ou dans le navigateur du téléphone. Sur iPhone, utilisez Safari puis **Partager → Sur l’écran d’accueil → Ajouter**. [Guide Safari d’Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
 
 ![Écran d’accueil d’Arena et accès professeur](docs/arena-accueil.png)
 
