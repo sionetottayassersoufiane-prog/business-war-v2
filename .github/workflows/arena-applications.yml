@@ -63,6 +63,8 @@ jobs:
     steps:
       - name: Préparer les outils Android
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
       - name: Installer et ouvrir le client Arena sur Android
         shell: bash
         run: |
@@ -75,7 +77,7 @@ jobs:
           echo no | avdmanager create avd -n arena-check -k "$image"
           acceleration=()
           if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; else acceleration=(-accel off); fi
-          emulator -avd arena-check "${acceleration[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$work/emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd arena-check "${acceleration[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$work/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true; tail -60 "$work/emulator.log"' EXIT
           timeout 360 adb wait-for-device
