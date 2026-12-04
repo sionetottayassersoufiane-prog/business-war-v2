@@ -74,14 +74,21 @@ jobs:
           gh release download "$ARENA_TAG" --pattern "$apk" --dir "$work"
           image="system-images;android-35;google_apis;x86_64"
           sdkmanager "emulator" "$image"
-          echo no | avdmanager create avd -n arena-check -k "$image"
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd -f -n arena-check -k "$image" -p "$ANDROID_AVD_HOME/arena-check.avd"
+          test -s "$ANDROID_AVD_HOME/arena-check.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx arena-check
           acceleration=()
           if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; else acceleration=(-accel off); fi
           "$ANDROID_HOME/emulator/emulator" -avd arena-check "${acceleration[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$work/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true; tail -60 "$work/emulator.log"' EXIT
-          timeout 360 adb wait-for-device
+          adb start-server
           for attempt in $(seq 1 120); do
+            kill -0 "$emulator_pid"
             [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] && break
             sleep 2
           done
