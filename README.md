@@ -15,11 +15,11 @@ Business War Arena est une simulation de gestion d’entreprise pour la classe. 
 
 Sur l’ordinateur qui héberge Arena, ouvrez l’application et choisissez le mot de passe du compte **`professeur`**. Pour récupérer un compte existant sous Windows, cliquez sur **Mot de passe professeur oublié**, puis choisissez votre nouveau mot de passe. Sur Mac, tapez **R**, puis **OUI** dans le Terminal d’Arena. La récupération conserve vos parties.
 
+![Choix du mot de passe au premier accès](docs/arena-premier-acces.png)
+
 ### Rejoindre depuis un téléphone
 
 Reliez le téléphone au même Wi-Fi que le PC ou le Mac. Ouvrez l’adresse affichée sur l’ordinateur dans l’application Android ou dans le navigateur du téléphone. Sur iPhone, utilisez Safari puis **Partager → Sur l’écran d’accueil → Ajouter**. [Guide Safari d’Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
-
-![Écran d’accueil d’Arena et accès professeur](docs/arena-accueil.png)
 
 ## Inviter des professeurs
 
