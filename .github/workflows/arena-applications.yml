@@ -58,9 +58,13 @@ jobs:
             --data '{"password":"Arena-Mac-test-2026"}' | grep -q '"mustChange":false'
   android:
     if: startsWith(inputs.tag || github.event.release.tag_name, 'arena-v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 16
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
+      - name: Préparer les outils Android
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
       - name: Installer et ouvrir le client Arena sur Android
         shell: bash
         run: |
@@ -69,18 +73,27 @@ jobs:
           apk="Business-War-Arena-${ARENA_TAG#arena-v}-Android.apk"
           gh release download "$ARENA_TAG" --pattern "$apk" --dir "$work"
           image="system-images;android-35;google_apis;x86_64"
-          sdkmanager "$image"
-          echo no | avdmanager create avd -n arena-check -k "$image"
-          if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
-          emulator -avd arena-check -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$work/emulator.log" 2>&1 &
+          sdkmanager "emulator" "$image"
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd -f -n arena-check -k "$image" -p "$ANDROID_AVD_HOME/arena-check.avd"
+          test -s "$ANDROID_AVD_HOME/arena-check.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx arena-check
+          acceleration=()
+          if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; else acceleration=(-accel off); fi
+          "$ANDROID_HOME/emulator/emulator" -avd arena-check "${acceleration[@]}" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$work/emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 240 adb wait-for-device
+          trap 'kill "$emulator_pid" 2>/dev/null || true; tail -60 "$work/emulator.log"' EXIT
+          adb start-server
           for attempt in $(seq 1 120); do
+            kill -0 "$emulator_pid"
             [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]] && break
             sleep 2
           done
           [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]
+          adb shell input keyevent 82
           adb install "$work/$apk"
           adb shell am start -W -n bf.businesswar.arena.client/.MainActivity
           adb shell pidof bf.businesswar.arena.client
