@@ -301,6 +301,80 @@ class _ProfessorRegistrationDialogState extends State<_ProfessorRegistrationDial
   }
 }
 
+class FirstAccessScreen extends StatefulWidget {
+  const FirstAccessScreen({super.key, required this.session});
+  final Session session;
+
+  @override
+  State<FirstAccessScreen> createState() => _FirstAccessScreenState();
+}
+
+class _FirstAccessScreenState extends State<FirstAccessScreen> {
+  final password = TextEditingController();
+  final confirmation = TextEditingController();
+  bool busy = false;
+  String? error;
+
+  @override
+  void dispose() {
+    password.dispose();
+    confirmation.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (busy) return;
+    if (password.text != confirmation.text) {
+      setState(() => error = 'Les deux mots de passe doivent être identiques.');
+      return;
+    }
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.session.completeFirstAccess(password.text);
+    } catch (failure) {
+      if (mounted) setState(() => error = failure.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(child: Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Center(child: BwLogo(size: 72)),
+            const SizedBox(height: 24),
+            Text('Premier accès', style: theme.textTheme.headlineLarge),
+            const SizedBox(height: 12),
+            Text('Identifiant : ${widget.session.firstAccessUsername}', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            const Text('Choisis le mot de passe que tu utiliseras pour gérer tes parties.'),
+            const SizedBox(height: 24),
+            TextField(controller: password, enabled: !busy, obscureText: true,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Nouveau mot de passe', helperText: 'Au moins 8 caractères')),
+            const SizedBox(height: 12),
+            TextField(controller: confirmation, enabled: !busy, obscureText: true,
+              decoration: const InputDecoration(labelText: 'Confirme le mot de passe'),
+              onSubmitted: (_) => _submit()),
+            if (error != null)
+              Padding(padding: const EdgeInsets.only(top: 12),
+                child: Text(error!, style: TextStyle(color: theme.colorScheme.error))),
+            const SizedBox(height: 20),
+            FilledButton(onPressed: busy ? null : _submit,
+              child: Text(busy ? 'Enregistrement…' : 'Enregistrer mon mot de passe')),
+          ]),
+        ),
+      ))),
+    );
+  }
+}
+
 class ForceChangeScreen extends StatefulWidget {
   final Session session;
   const ForceChangeScreen({super.key, required this.session});

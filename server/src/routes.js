@@ -9,7 +9,7 @@ const hub = require('./hub');
 const engine = require('./engine');
 const reports = require('./reports');
 const extras = require('./extras');
-const { removeOwnerPasswordFile } = require('./setup');
+const { primaryProfessor, removeOwnerPasswordFile } = require('./setup');
 
 const r = express.Router();
 const now = () => Date.now();
@@ -21,7 +21,7 @@ const TIERS = ['or', 'argent', 'bronze', 'special'];
 const FORMATS = ['tex', 'pdf', 'pdfsimple', 'docx'];
 
 const isPrimaryProfessor = (u) => u.role === 'professor' &&
-  db.prepare("SELECT id FROM users WHERE role='professor' ORDER BY id LIMIT 1").get()?.id === u.id;
+  primaryProfessor()?.id === u.id;
 
 const pub = (u) => ({
   id: u.id,
@@ -43,6 +43,55 @@ const wrap = (fn) => async (req, res) => {
     if (!res.headersSent) res.status(500).json({ error: 'Erreur serveur' });
   }
 };
+
+function localSetup(req) {
+  if (process.env.BUSINESS_WAR_HOSTED === '1' || process.env.TRUST_PROXY === '1') return false;
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return false;
+  if (req.get('forwarded') || req.get('x-forwarded-for') || req.get('x-forwarded-host')) return false;
+  return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(req.get('host') || '');
+}
+
+r.get('/setup/first-access', wrap((req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const origin = req.get('origin');
+  const owner = localSetup(req) && (!origin || origin === 'http://' + req.get('host')) && primaryProfessor();
+  res.json(owner?.must_change ? { username: owner.username } : {});
+}));
+
+r.post('/setup/first-access', wrap((req, res) => {
+  if (!localSetup(req) || req.get('origin') !== 'http://' + req.get('host')) {
+    return res.status(403).json({ error: 'Ouvre Arena sur l’appareil qui héberge le jeu.' });
+  }
+  const owner = primaryProfessor();
+  if (!owner?.must_change) return res.status(409).json({ error: 'Ce compte a déjà été configuré. Actualise la page.' });
+  const password = req.body?.password;
+  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Choisis un mot de passe d’au moins 8 caractères et de 72 octets au maximum.' });
+  }
+  const changed = db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=0 WHERE id=? AND must_change=1')
+    .run(bcrypt.hashSync(password, 10), owner.id);
+  if (!changed.changes) return res.status(409).json({ error: 'Ce compte a déjà été configuré. Actualise la page.' });
+  removeOwnerPasswordFile();
+  hub.disconnectUser(owner.id);
+  const user = db.prepare('SELECT * FROM users WHERE id=?').get(owner.id);
+  res.set('Cache-Control', 'no-store').json({ token: sign(user), user: pub(user) });
+}));
+
+r.post('/setup/recover', wrap((req, res) => {
+  const expected = Buffer.from(process.env.BUSINESS_WAR_RECOVERY_KEY || '');
+  const proof = Buffer.from(req.get('x-arena-recovery') || '');
+  if (!localSetup(req) || req.get('origin') || expected.length < 32 ||
+      proof.length !== expected.length || !crypto.timingSafeEqual(proof, expected)) {
+    return res.status(403).json({ error: 'Utilise la fenêtre de lancement pour récupérer ce compte.' });
+  }
+  const owner = primaryProfessor();
+  if (!owner) return res.status(404).json({ error: 'Compte professeur introuvable.' });
+  db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=1 WHERE id=?')
+    .run(bcrypt.hashSync(randomPassword(32), 10), owner.id);
+  removeOwnerPasswordFile();
+  hub.disconnectUser(owner.id);
+  res.set('Cache-Control', 'no-store').json({ ok: true });
+}));
 
 function uniqueUsername(base) {
   let u;

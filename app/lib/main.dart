@@ -34,6 +34,8 @@ class _BusinessWarAppState extends State<BusinessWarApp> {
         Widget home;
         if (!session.ready) {
           home = const Scaffold(body: Center(child: BwLogo(size: 96)));
+        } else if (session.firstAccessUsername != null) {
+          home = FirstAccessScreen(session: session);
         } else if (session.user == null) {
           home = LoginScreen(session: session);
         } else if (session.mustChange) {
@@ -44,7 +46,7 @@ class _BusinessWarAppState extends State<BusinessWarApp> {
           home = CompanyScreen(session: session);
         }
         return MaterialApp(
-          key: ValueKey('${session.ready}-${session.user?['id']}-${session.mustChange}'),
+          key: ValueKey('${session.ready}-${session.firstAccessUsername}-${session.user?['id']}-${session.mustChange}'),
           title: 'Business War',
           debugShowCheckedModeBanner: false,
           theme: bwLightTheme(),

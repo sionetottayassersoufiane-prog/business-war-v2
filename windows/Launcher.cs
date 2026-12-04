@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Simulation de gestion pour la classe")]
 [assembly: AssemblyProduct("Business War Arena")]
 [assembly: AssemblyCompany("SIONE TOTTA YASSER SOUFIANE")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
-[assembly: AssemblyInformationalVersion("1.1.1")]
+[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyInformationalVersion("1.2.0")]
 
 internal static class Program
 {
@@ -146,31 +147,50 @@ internal static class Program
             !File.ReadAllText(Path.Combine(installed, @"server\public\guide.html")).Contains("Première connexion"))
             throw new InvalidOperationException("L’interface ou le guide est incomplet.");
 
-        int port;
+        string firstAccess;
         using (var server = new LocalServer())
         {
-            port = await server.Start(installed, data);
-            if (String.IsNullOrEmpty(FirstAccess.ReadPassword(Path.Combine(data, FirstAccess.FileName))) ||
-                !File.Exists(Path.Combine(data, "business-war.db")))
+            var port = await server.Start(installed, data);
+            using (var browser = new WebClient { Proxy = null })
+                firstAccess = await browser.DownloadStringTaskAsync(LocalUrl(port) + "api/setup/first-access");
+            if (!File.Exists(Path.Combine(data, "business-war.db")))
                 throw new InvalidOperationException("Le premier compte n’a pas été créé.");
         }
 
-        var passwordFile = Path.Combine(data, "PREMIER-MOT-DE-PASSE.txt");
-        var original = File.ReadAllText(passwordFile);
         if (Install(root) != installed) throw new InvalidOperationException("Réinstallation inattendue.");
         using (var server = new LocalServer())
         {
-            if (await server.Start(installed, data) != port || File.ReadAllText(passwordFile) != original)
-                throw new InvalidOperationException("Le redémarrage n’a pas conservé les données.");
+            var port = await server.Start(installed, data);
+            using (var browser = new WebClient { Proxy = null })
+                if (await browser.DownloadStringTaskAsync(LocalUrl(port) + "api/setup/first-access") != firstAccess)
+                    throw new InvalidOperationException("Le redémarrage n’a pas conservé les données.");
         }
-        Console.WriteLine("Installation, interface, démarrage et conservation du compte vérifiés sur le port " + port + ".");
+        Console.WriteLine("Installation, démarrage et conservation de l’état du premier accès vérifiés.");
     }
 }
 
 internal sealed class LocalServer : IDisposable
 {
     private Process process;
+    private readonly string recoveryKey;
     internal event Action Stopped;
+
+    internal LocalServer()
+    {
+        var bytes = new byte[32];
+        using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
+        recoveryKey = Convert.ToBase64String(bytes);
+    }
+
+    internal async Task RecoverProfessor(string address)
+    {
+        using (var client = new WebClient { Proxy = null })
+        {
+            client.Headers[HttpRequestHeader.ContentType] = "application/json";
+            client.Headers["X-Arena-Recovery"] = recoveryKey;
+            await client.UploadStringTaskAsync(address + "api/setup/recover", "POST", "{}");
+        }
+    }
 
     internal async Task<int> Start(string installed, string data)
     {
@@ -184,11 +204,12 @@ internal sealed class LocalServer : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (var name in new[] { "JWT_SECRET", "PROFESSOR_PASSWORD", "BUSINESS_WAR_HOSTED", "NODE_OPTIONS", "NODE_PATH" })
+        foreach (var name in new[] { "JWT_SECRET", "PROFESSOR_PASSWORD", "BUSINESS_WAR_HOSTED", "TRUST_PROXY", "NODE_OPTIONS", "NODE_PATH" })
             start.EnvironmentVariables.Remove(name);
         start.EnvironmentVariables["PORT"] = "3000";
         start.EnvironmentVariables["DATA_DIR"] = data;
         start.EnvironmentVariables["BUSINESS_WAR_DESKTOP"] = "1";
+        start.EnvironmentVariables["BUSINESS_WAR_RECOVERY_KEY"] = recoveryKey;
 
         const string marker = "BUSINESS_WAR_READY ";
         var ready = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -242,50 +263,24 @@ internal sealed class LocalServer : IDisposable
     }
 }
 
-internal static class FirstAccess
-{
-    internal const string FileName = "PREMIER-MOT-DE-PASSE.txt";
-    internal const string Username = "professeur";
-
-    internal static string ReadPassword(string file)
-    {
-        const string prefix = "Mot de passe provisoire : ";
-        var line = File.ReadLines(file).FirstOrDefault(value => value.StartsWith(prefix, StringComparison.Ordinal));
-        return line == null ? String.Empty : line.Substring(prefix.Length);
-    }
-}
-
 internal sealed class LauncherWindow : Form
 {
     private readonly string root;
     private readonly string sessionFile;
-    private readonly string passwordFile;
     private readonly Label status;
     private readonly TextBox address;
     private readonly TextBox classroom;
     private readonly Button openButton;
-    private readonly Button copyPassword;
-    private readonly TextBox password;
-    private readonly Label firstAccessStatus;
-    private readonly System.Windows.Forms.Timer firstAccessTimer;
+    private readonly Button recover;
     private readonly Button copyAddress;
     private readonly Button help;
-    private readonly Action<string> copyFirstPassword;
     private LocalServer server;
     private string installed;
-    private string firstAccessMessage;
 
     internal LauncherWindow(string root)
-        : this(root, text => Clipboard.SetDataObject(text, true, 2, 60))
-    {
-    }
-
-    internal LauncherWindow(string root, Action<string> copyFirstPassword)
     {
         this.root = root;
-        this.copyFirstPassword = copyFirstPassword;
         sessionFile = Path.Combine(root, "session-port.txt");
-        passwordFile = Path.Combine(root, "data", FirstAccess.FileName);
         Text = "Business War Arena";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 10);
@@ -293,7 +288,7 @@ internal sealed class LauncherWindow : Form
         ForeColor = Color.FromArgb(25, 42, 62);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(560, 510);
+        ClientSize = new Size(560, 490);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
 
@@ -316,19 +311,11 @@ internal sealed class LauncherWindow : Form
         content.Controls.Add(Label("Pour les élèves sur le même réseau"));
         copyAddress = Button("Copier l’adresse", delegate { Copy(classroom.Text); });
         classroom = AddAddress(content, copyAddress, "Adresse à remettre aux élèves");
-        var firstAccess = Label("Premier accès");
-        firstAccess.Font = new Font(Font, FontStyle.Bold);
-        content.Controls.Add(firstAccess);
-        content.Controls.Add(Label("Identifiant initial : " + FirstAccess.Username));
-        content.Controls.Add(Label("Mot de passe provisoire"));
-        copyPassword = Button("Copier le mot de passe provisoire", CopyPassword);
-        password = AddAddress(content, copyPassword, "Mot de passe provisoire");
-        password.Width = 178;
-        firstAccessStatus = Label("Les accès s’afficheront quand le serveur sera prêt.", 485);
-        firstAccessStatus.AccessibleName = "État du premier accès";
-        content.Controls.Add(firstAccessStatus);
-        firstAccessTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-        firstAccessTimer.Tick += delegate { RefreshFirstAccess(); };
+        content.Controls.Add(Label("Premier accès"));
+        content.Controls.Add(Label("Identifiant initial : professeur"));
+        content.Controls.Add(Label("Choisis ton mot de passe dans l’application.", 485));
+        recover = Button("Mot de passe professeur oublié", async delegate { await RecoverProfessor(); });
+        content.Controls.Add(recover);
         var actions = Row();
         actions.Margin = new Padding(0, 13, 0, 0);
         help = Button("Guide de présentation", delegate
@@ -345,7 +332,6 @@ internal sealed class LauncherWindow : Form
         Shown += async delegate { await Launch(); };
         FormClosed += delegate
         {
-            firstAccessTimer.Dispose();
             if (server != null) server.Dispose();
             DeleteSession();
         };
@@ -401,9 +387,8 @@ internal sealed class LauncherWindow : Form
             status.Text = "Business War est prêt. Garde cette fenêtre ouverte pendant la partie.";
             openButton.Enabled = true;
             copyAddress.Enabled = lan != null;
-            var firstLogin = RefreshFirstAccess();
-            firstAccessTimer.Start();
-            if (!firstLogin) OpenBrowser(address.Text);
+            recover.Enabled = true;
+            OpenBrowser(address.Text);
         }
         catch (Exception error)
         {
@@ -418,6 +403,7 @@ internal sealed class LauncherWindow : Form
         DeleteSession();
         openButton.Enabled = false;
         copyAddress.Enabled = false;
+        recover.Enabled = false;
         status.Text = "Le serveur s’est arrêté. Ferme cette fenêtre, puis relance Business War.";
     }
 
@@ -445,56 +431,26 @@ internal sealed class LauncherWindow : Form
         catch (NetworkInformationException) { return null; }
     }
 
-    private void CopyPassword()
+    private async Task RecoverProfessor()
     {
-        RefreshFirstAccess();
-        if (password.TextLength == 0) return;
+        var confirmed = MessageBox.Show(this,
+            "Choisir un nouveau mot de passe pour le professeur responsable ? Les parties seront conservées.",
+            "Récupérer le compte professeur", MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2);
+        if (confirmed != DialogResult.OK) return;
+        recover.Enabled = false;
         try
         {
-            copyFirstPassword(password.Text);
-            firstAccessStatus.Text = "Mot de passe copié.";
+            await server.RecoverProfessor(address.Text);
+            if (IsDisposed) return;
+            status.Text = "Choisis le nouveau mot de passe dans la page qui vient de s’ouvrir.";
+            OpenBrowser(address.Text);
         }
-        catch (System.Runtime.InteropServices.ExternalException)
+        catch (WebException)
         {
-            password.Focus();
-            password.SelectAll();
-            firstAccessStatus.Text = "Presse-papiers occupé. Tu peux saisir le mot de passe affiché.";
+            if (!IsDisposed) status.Text = "Impossible de récupérer le compte. Relance l’application et réessaie.";
         }
-    }
-
-    private bool RefreshFirstAccess()
-    {
-        try
-        {
-            var value = FirstAccess.ReadPassword(passwordFile);
-            SetFirstAccess(value, value.Length == 0
-                ? "Le fichier du premier accès est incomplet. Relance Business War."
-                : "Ouvre l’application, puis utilise ces accès pour choisir ton mot de passe.");
-            return true;
-        }
-        catch (FileNotFoundException) { }
-        catch (DirectoryNotFoundException) { }
-        catch (IOException)
-        {
-            SetFirstAccess(String.Empty, "Lecture du fichier en cours. Réessaie dans un instant.");
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            SetFirstAccess(String.Empty, "Impossible de lire les accès du premier démarrage.");
-            return true;
-        }
-        SetFirstAccess(String.Empty, "Utilise les identifiants choisis à la première connexion.");
-        return false;
-    }
-
-    private void SetFirstAccess(string value, string message)
-    {
-        if (password.Text == value && firstAccessMessage == message) return;
-        password.Text = value;
-        copyPassword.Enabled = value.Length > 0;
-        firstAccessMessage = message;
-        firstAccessStatus.Text = message;
+        finally { if (!IsDisposed) recover.Enabled = openButton.Enabled; }
     }
 
     private void Copy(string text)

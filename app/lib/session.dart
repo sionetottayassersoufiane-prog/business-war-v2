@@ -7,6 +7,7 @@ import 'api.dart';
 class Session extends ChangeNotifier {
   String baseUrl = kIsWeb ? Uri.base.origin : 'http://10.0.2.2:3000';
   String? token;
+  String? firstAccessUsername;
   Map<String, dynamic>? user;
   bool ready = false;
   bool dark = true;
@@ -24,7 +25,15 @@ class Session extends ChangeNotifier {
     baseUrl = p.getString('baseUrl') ?? baseUrl;
     dark = p.getBool('dark') ?? true;
     token = p.getString('token');
-    if (token != null) {
+    if (kIsWeb && Uri.base.scheme == 'http' && const ['localhost', '127.0.0.1', '::1'].contains(Uri.base.host)) {
+      try {
+        final state = await Api(Uri.base.origin, null).get('/setup/first-access');
+        if (state is Map && state['username'] is String) firstAccessUsername = state['username'] as String;
+      } on ApiException {
+        // Older servers and unavailable connections use the regular sign-in screen.
+      }
+    }
+    if (firstAccessUsername == null && token != null) {
       try {
         final r = await api.get('/me');
         user = Map<String, dynamic>.from(r['user'] as Map);
@@ -71,6 +80,14 @@ class Session extends ChangeNotifier {
 
   Future<void> login(String username, String password) =>
       _authenticate('/auth/login', {'username': username, 'password': password});
+
+  Future<void> completeFirstAccess(String password) async {
+    final origin = Uri.base.origin;
+    final result = await Api(origin, null).post('/setup/first-access', {'password': password});
+    await setBaseUrl(origin);
+    firstAccessUsername = null;
+    await setToken(result['token'] as String, Map<String, dynamic>.from(result['user'] as Map));
+  }
 
   Future<void> setToken(String t, [Map<String, dynamic>? u]) async {
     token = t;

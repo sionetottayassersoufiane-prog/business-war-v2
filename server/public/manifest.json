@@ -1,6 +1,6 @@
 {
-  "name": "Business War",
-  "short_name": "Business War",
+  "name": "Business War Arena",
+  "short_name": "Arena",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#0175C2",

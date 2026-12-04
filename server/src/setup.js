@@ -6,27 +6,24 @@ const { randomPassword } = require('./util');
 const ownerPasswordFile = path.join(db.dataDir, 'PREMIER-MOT-DE-PASSE.txt');
 
 function ensureOwner() {
-  const owner = db.prepare("SELECT id FROM users WHERE role='professor'").get();
+  const owner = primaryProfessor();
   if (owner) return;
   const hosted = process.env.BUSINESS_WAR_HOSTED === '1';
   const configured = process.env.PROFESSOR_PASSWORD;
   if (hosted && (!configured || configured.length < 12)) {
     throw new Error('Configure PROFESSOR_PASSWORD avec au moins 12 caractères pour créer le compte professeur.');
   }
-  const pw = configured || randomPassword(12);
-  if (!hosted) {
-    fs.writeFileSync(ownerPasswordFile, `Identifiant : professeur\nMot de passe provisoire : ${pw}\n\nChange-le dès la première connexion.\n`, { mode: 0o600 });
-  }
+  const pw = hosted ? configured : randomPassword(32);
   db.prepare("INSERT INTO users(username,hash,role,name,must_change,created_at) VALUES('professeur',?,'professor','Professeur',1,?)").run(bcrypt.hashSync(pw, 10), Date.now());
   if (hosted) {
     console.log('Compte professeur créé. Le mot de passe initial est celui configuré chez l’hébergeur.');
     return;
   }
-  console.log('\n=== Premier démarrage ===');
-  console.log('Compte propriétaire créé.');
-  console.log('Identifiant : professeur');
-  console.log(`Mot de passe provisoire : ${pw}`);
-  console.log(`(également enregistré dans ${ownerPasswordFile})\n`);
+  console.log('Premier accès : ouvre Arena sur cet appareil et choisis le mot de passe du compte professeur.');
+}
+
+function primaryProfessor() {
+  return db.prepare("SELECT * FROM users WHERE role='professor' ORDER BY id LIMIT 1").get();
 }
 
 function removeOwnerPasswordFile() {
@@ -37,4 +34,4 @@ function removeOwnerPasswordFile() {
   }
 }
 
-module.exports = { ensureOwner, removeOwnerPasswordFile };
+module.exports = { ensureOwner, primaryProfessor, removeOwnerPasswordFile };

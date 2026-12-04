@@ -32,4 +32,10 @@ function isOnline(companyId) {
   return false;
 }
 
-module.exports = { attach, notify, isOnline };
+function disconnectUser(userId) {
+  for (const client of clients) {
+    if (client.meta.userId === userId) client.ws.close();
+  }
+}
+
+module.exports = { attach, notify, isOnline, disconnectUser };
