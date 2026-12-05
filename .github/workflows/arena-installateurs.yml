@@ -173,4 +173,41 @@ jobs:
           adb shell am start -W -n bf.businesswar.arena.client/.MainActivity
           adb shell pidof bf.businesswar.arena.client
           adb shell uiautomator dump /sdcard/arena-window.xml
-          adb shell cat /sdcard/arena-window.xml | grep -q 'Adresse du serveur'
+          adb shell cat /sdcard/arena-window.xml > "$work/arena-window.xml"
+          grep -q 'Adresse du serveur' "$work/arena-window.xml"
+          if [[ "$SOURCE_TAG" != arena-v1.3.* ]]; then
+            mkdir "$work/page"
+            printf '<h1>Connexion étudiante</h1>\n' > "$work/page/index.html"
+            python3 -m http.server 39172 --bind 127.0.0.1 --directory "$work/page" > "$work/page.log" 2>&1 &
+            probe_pid=$!
+            trap 'kill "$probe_pid" "$emulator_pid" 2>/dev/null || true; tail -60 "$work/emulator.log"; cat "$work/page.log"' EXIT
+            adb reverse tcp:39172 tcp:39172
+            tap_label() {
+              local label="$1"
+              local xy
+              xy="$(python3 - "$work/arena-window.xml" "$label" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          for node in ET.parse(sys.argv[1]).iter("node"):
+              if node.get("text") == sys.argv[2]:
+                  x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+                  print((x + right) // 2, (y + bottom) // 2)
+                  break
+          else:
+              raise SystemExit("Élément Android introuvable")
+          PY
+              )"
+              adb shell input tap $xy
+            }
+            tap_label 'Adresse du serveur'
+            adb shell input text "'http://127.0.0.1:39172/?espace=etudiant'"
+            adb shell uiautomator dump /sdcard/arena-window.xml
+            adb shell cat /sdcard/arena-window.xml > "$work/arena-window.xml"
+            tap_label 'Ouvrir Arena'
+            for attempt in $(seq 1 20); do
+              if grep -Fq 'GET /?espace=etudiant ' "$work/page.log"; then break; fi
+              sleep 1
+            done
+            grep -Fq 'GET /?espace=etudiant ' "$work/page.log"
+          fi
