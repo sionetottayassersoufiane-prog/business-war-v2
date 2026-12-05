@@ -177,6 +177,8 @@ jobs:
           done
           [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]
           adb shell input keyevent 82
+          adb shell wm size 720x1440
+          adb shell wm density 240
           adb install "$work/$apk"
           adb shell am start -W -n bf.businesswar.arena.client/.MainActivity
           adb shell pidof bf.businesswar.arena.client
@@ -198,12 +200,13 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
           for node in ET.parse(sys.argv[1]).iter("node"):
-              if node.get("text") == sys.argv[2]:
+              if node.get("text", "").casefold() == sys.argv[2].casefold():
                   x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
                   print((x + right) // 2, (y + bottom) // 2)
                   break
           else:
-              raise SystemExit("Élément Android introuvable")
+              labels = [node.get("text") for node in ET.parse(sys.argv[1]).iter("node") if node.get("text")]
+              raise SystemExit(f"Élément Android introuvable {sys.argv[2]!r} parmi {labels!r}")
           PY
               )"
               adb shell input tap $xy
@@ -212,7 +215,7 @@ jobs:
             adb shell input text "'http://127.0.0.1:39172/?espace=etudiant'"
             adb shell uiautomator dump /sdcard/arena-window.xml
             adb shell cat /sdcard/arena-window.xml > "$work/arena-window.xml"
-            if ! grep -Fq 'text="Ouvrir Arena"' "$work/arena-window.xml"; then
+            if ! grep -Fiq 'text="Ouvrir Arena"' "$work/arena-window.xml"; then
               adb shell input keyevent KEYCODE_BACK
               adb shell uiautomator dump /sdcard/arena-window.xml
               adb shell cat /sdcard/arena-window.xml > "$work/arena-window.xml"
