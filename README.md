@@ -2,12 +2,12 @@
 
 Business War Arena est une simulation de gestion d’entreprise pour la classe. Les équipes dirigent des entreprises concurrentes. Plusieurs professeurs se connectent au même serveur et gèrent chacun leurs parties.
 
-## Télécharger Arena 1.2.0
+## Télécharger Arena 1.3.0
 
-- **Windows 64 bits** — [Télécharger l’application .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Windows.exe). Fermez Arena si une ancienne fenêtre est ouverte, puis double-cliquez sur le fichier.
-- **Mac** — [Apple Silicon](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Mac-Apple-Silicon.zip) ou [Intel](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Mac-Intel.zip). Choisissez selon **À propos de ce Mac**. Décompressez le ZIP, puis ouvrez **Business War.app**.
-- **Android** — [Télécharger l’application .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.2.0/Business-War-Arena-1.2.0-Android.apk). Saisissez l’adresse du PC ou du Mac qui héberge Arena.
-- **Tous les fichiers** — [Ouvrir la publication Arena 1.2.0](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.2.0).
+- **Windows 64 bits** — [Télécharger l’application .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Windows.exe). Fermez Arena si une ancienne fenêtre est ouverte, puis double-cliquez sur le fichier.
+- **Mac** — [Apple Silicon](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Mac-Apple-Silicon.zip) ou [Intel](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Mac-Intel.zip). Choisissez selon **À propos de ce Mac**. Décompressez le ZIP, puis ouvrez **Business War.app**.
+- **Android** — [Télécharger l’application .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Android.apk). Saisissez l’adresse du PC ou du Mac qui héberge Arena.
+- **Tous les fichiers** — [Ouvrir la publication Arena 1.3.0](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.3.0).
 
 [Voir le code source de l’édition Arena](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs).
 
@@ -19,13 +19,17 @@ Sur l’ordinateur qui héberge Arena, ouvrez l’application et choisissez le m
 
 ### Rejoindre depuis un téléphone
 
-Reliez le téléphone au même Wi-Fi que le PC ou le Mac. Ouvrez l’adresse affichée sur l’ordinateur dans l’application Android ou dans le navigateur du téléphone. Sur iPhone, utilisez Safari puis **Partager → Sur l’écran d’accueil → Ajouter**. [Guide Safari d’Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
+Ouvrez le lien HTTPS de la classe depuis votre propre Wi-Fi ou vos données mobiles. Saisissez le lien dans l’application Android ou ouvrez-le dans le navigateur. Sur iPhone, utilisez Safari puis **Partager → Sur l’écran d’accueil → Ajouter**. [Guide Safari d’Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
 
 ## Inviter des professeurs
 
-1. Le professeur qui a initialisé le serveur clique sur **Inviter des professeurs** dans **Mes parties**.
-2. Chaque collègue ouvre la même adresse et utilise **Créer un compte professeur** dans le bloc **Espace professeur**.
-3. Les élèves ouvrent l’adresse du serveur Arena avec les accès fournis par leur professeur.
+1. Le professeur responsable réserve un identifiant à chaque collègue vérifié dans **Inviter des professeurs** et lui transmet son code à usage unique.
+2. Le collègue choisit **Créer un compte professeur** et définit son propre mot de passe.
+3. Dans sa partie, chaque professeur choisit **Comptes → Inviter un étudiant**. L’élève accepte l’invitation dans **Mes parties étudiantes** avec son compte.
+
+## Jouer depuis des connexions Internet différentes
+
+Sur l’ordinateur qui héberge Arena, le responsable ouvre **Mes parties → Ouvrir un lien Internet → Activer le lien**. Il partage le lien HTTPS et laisse le serveur allumé. L’adresse temporaire change à chaque ouverture. L’ordinateur hôte doit pouvoir joindre Cloudflare sur le port TCP sortant 7844.
 
 **Fondateur**
 
