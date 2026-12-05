@@ -15,6 +15,31 @@ env:
   GH_REPO: ${{ github.repository }}
   ARENA_TAG: ${{ inputs.tag || github.event.release.tag_name }}
 jobs:
+  internet:
+    if: startsWith(inputs.tag || github.event.release.tag_name, 'arena-v') && !startsWith(inputs.tag || github.event.release.tag_name, 'arena-v1.2.') && !startsWith(inputs.tag || github.event.release.tag_name, 'arena-v1.1.')
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - name: Rejoindre une classe fictive par HTTPS et WebSocket
+        shell: bash
+        env:
+          QA_COMMIT: ${{ github.sha }}
+        run: |
+          [[ "$ARENA_TAG" =~ ^arena-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          work="$(mktemp -d)"
+          archive="Business-War-Arena-${ARENA_TAG#arena-v}-Mac-Apple-Silicon.zip"
+          gh release download "$ARENA_TAG" --pattern "$archive" --dir "$work"
+          ditto -x -k "$work/$archive" "$work"
+          resources="$work/Business War.app/Contents/Resources"
+          gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/$GH_REPO/contents/.github/scripts/arena-internet.cjs?ref=$QA_COMMIT" > "$work/internet.cjs"
+          export BASE="http://127.0.0.1:8896"
+          env -u GH_TOKEN BUSINESS_WAR_HOST=127.0.0.1 PORT=8896 DATA_DIR="$work/data" \
+            "$resources/runtime/node" "$resources/server/src/index.js" > "$work/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 15 --retry-delay 1 --retry-connrefused "$BASE/health"
+          env -u GH_TOKEN "$resources/runtime/node" "$work/internet.cjs" "$resources/server"
   mac:
     if: startsWith(inputs.tag || github.event.release.tag_name, 'arena-v')
     strategy:
