@@ -23,3 +23,12 @@ login="$(curl --fail --silent "$base/api/setup/first-access" \
 token="$(jq -er 'select(.user.role == "professor" and .user.mustChange == false) | .token' <<< "$login")"
 curl --fail --silent "$base/api/games" -H "Authorization: Bearer $token" | jq -e '.games == []'
 curl --fail --silent "$base/manifest.json" | jq -e '.display == "standalone"'
+
+IFS=. read -r major minor remainder <<< "$version"
+if (( major > 1 || (major == 1 && minor >= 4) )); then
+  class="http://127.0.0.1:39172"
+  curl --fail --silent "$class/health" | jq -e '.ok == true'
+  curl --fail --silent "$class/api/setup/first-access" | jq -e '. == {}'
+  test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+    -H "Authorization: Bearer $token" "$class/api/class-link")" = 403
+fi
