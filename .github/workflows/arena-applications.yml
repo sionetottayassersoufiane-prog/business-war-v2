@@ -46,7 +46,8 @@ jobs:
             "$resources/runtime/node" "$resources/server/src/index.js" > "$work/server.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; if test -f "$ARENA_TUNNEL_LOG"; then
-            tail -35 "$ARENA_TUNNEL_LOG" | sed -E "s,https://[a-z0-9-]+\.trycloudflare\.com,[adresse de test],g"; fi' EXIT
+            { head -12 "$ARENA_TUNNEL_LOG"; tail -35 "$ARENA_TUNNEL_LOG"; } |
+              sed -E "s,https://[a-z0-9-]+\.trycloudflare\.com,[adresse de test],g"; fi' EXIT
           curl --fail --silent --retry 15 --retry-delay 1 --retry-connrefused "$BASE/health"
           env -u GH_TOKEN "$resources/runtime/node" "$work/internet.cjs" "$resources/server"
   mac:

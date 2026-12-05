@@ -24,16 +24,26 @@ async function api(origin, method, route, body, token) {
   try {
     assert.equal((await share('POST')).running, true);
     let address;
-    for (let attempt = 0; attempt < 25; attempt++) {
+    let lastObservation = 'aucune adresse annoncée';
+    for (let attempt = 0; attempt < 45; attempt++) {
       const { url, error } = await share('GET');
       if (error) throw new Error(error);
-      if (url && await fetch(url + '/health', { signal: AbortSignal.timeout(5000) }).then(r => r.ok).catch(() => false)) {
-        address = url;
-        break;
+      if (url) {
+        try {
+          const response = await fetch(url + '/health', { signal: AbortSignal.timeout(5000) });
+          if (response.ok) {
+            address = url;
+            break;
+          }
+          lastObservation = 'HTTP ' + response.status;
+          await response.body?.cancel();
+        } catch (error) {
+          lastObservation = error.cause?.code || error.name;
+        }
       }
       await new Promise(resolve => setTimeout(resolve, 2000));
     }
-    assert.ok(address, 'Le lien HTTPS public doit servir le contrôle de santé.');
+    assert.ok(address, 'Le lien HTTPS public doit servir le contrôle de santé (' + lastObservation + ').');
     assert.equal((await fetch(address, { signal: AbortSignal.timeout(12000) })).status, 200);
     assert.equal((await api(address, 'POST', '/setup/first-access', { password: 'Arena-Autre-2026' })).status, 403);
     assert.equal((await api(address, 'POST', '/internet-share', {}, owner.token)).status, 403);
