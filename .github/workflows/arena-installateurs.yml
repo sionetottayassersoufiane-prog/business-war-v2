@@ -6,6 +6,10 @@ on:
         description: Version source Arena publiée
         required: true
         type: string
+      android_only:
+        description: Retester seulement l’APK présent dans le brouillon
+        default: false
+        type: boolean
 permissions:
   contents: read
 env:
@@ -31,6 +35,7 @@ jobs:
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')" = true
 
   mac-image:
+    if: '!inputs.android_only'
     needs: controler
     runs-on: macos-15
     timeout-minutes: 10
@@ -89,6 +94,7 @@ jobs:
           env -u GH_TOKEN bash .github/scripts/arena-desktop-check.sh "$resources/Lancer Business War.command" "$version"
 
   linux:
+    if: '!inputs.android_only'
     needs: controler
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -112,6 +118,7 @@ jobs:
           gh release upload "$RELEASE_TAG" "$package"
 
   fichiers-existants:
+    if: '!inputs.android_only'
     needs: controler
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -130,7 +137,8 @@ jobs:
           done
 
   android:
-    needs: fichiers-existants
+    needs: [controler, fichiers-existants]
+    if: ${{ !cancelled() && needs.controler.result == 'success' && (inputs.android_only || needs.fichiers-existants.result == 'success') }}
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -204,6 +212,11 @@ jobs:
             adb shell input text "'http://127.0.0.1:39172/?espace=etudiant'"
             adb shell uiautomator dump /sdcard/arena-window.xml
             adb shell cat /sdcard/arena-window.xml > "$work/arena-window.xml"
+            if ! grep -Fq 'text="Ouvrir Arena"' "$work/arena-window.xml"; then
+              adb shell input keyevent KEYCODE_BACK
+              adb shell uiautomator dump /sdcard/arena-window.xml
+              adb shell cat /sdcard/arena-window.xml > "$work/arena-window.xml"
+            fi
             tap_label 'Ouvrir Arena'
             for attempt in $(seq 1 20); do
               if grep -Fq 'GET /?espace=etudiant ' "$work/page.log"; then break; fi
