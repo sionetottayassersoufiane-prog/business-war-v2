@@ -34,10 +34,19 @@ jobs:
           gh api -H "Accept: application/vnd.github.raw+json" \
             "repos/$GH_REPO/contents/.github/scripts/arena-internet.cjs?ref=$QA_COMMIT" > "$work/internet.cjs"
           export BASE="http://127.0.0.1:8896"
-          env -u GH_TOKEN BUSINESS_WAR_HOST=127.0.0.1 PORT=8896 DATA_DIR="$work/data" \
+          cat > "$work/trace-cloudflared" <<'SH'
+          #!/bin/bash
+          exec "$ARENA_TUNNEL_BINARY" "$@" 2> >(tee "$ARENA_TUNNEL_LOG" >&2)
+          SH
+          chmod +x "$work/trace-cloudflared"
+          export ARENA_TUNNEL_BINARY="$resources/runtime/cloudflared"
+          export ARENA_TUNNEL_LOG="$work/cloudflared.log"
+          env -u GH_TOKEN ARENA_CLOUDFLARED="$work/trace-cloudflared" \
+            BUSINESS_WAR_HOST=127.0.0.1 PORT=8896 DATA_DIR="$work/data" \
             "$resources/runtime/node" "$resources/server/src/index.js" > "$work/server.log" 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          trap 'kill "$server" 2>/dev/null || true; if test -f "$ARENA_TUNNEL_LOG"; then
+            tail -35 "$ARENA_TUNNEL_LOG" | sed -E "s,https://[a-z0-9-]+\.trycloudflare\.com,[adresse de test],g"; fi' EXIT
           curl --fail --silent --retry 15 --retry-delay 1 --retry-connrefused "$BASE/health"
           env -u GH_TOKEN "$resources/runtime/node" "$work/internet.cjs" "$resources/server"
   mac:
