@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const db = require('./db');
-const { sign, auth, limiter, signShort, verifyShort } = require('./auth');
+const { sign, signTeam, auth, limiter, signShort, verifyShort } = require('./auth');
 const { randomPassword, slug, clamp, num } = require('./util');
 const game = require('./game');
 const hub = require('./hub');
@@ -10,6 +10,7 @@ const engine = require('./engine');
 const reports = require('./reports');
 const extras = require('./extras');
 const { primaryProfessor, removeOwnerPasswordFile } = require('./setup');
+const share = require('./share');
 
 const r = express.Router();
 const now = () => Date.now();
@@ -33,6 +34,8 @@ const pub = (u) => ({
   gameId: u.game_id,
   mustChange: !!u.must_change,
   canInviteProfessors: isPrimaryProfessor(u),
+  canShareInternet: isPrimaryProfessor(u) && share.available(),
+  studentProfileId: u.student_profile_id ?? null,
 });
 
 const wrap = (fn) => async (req, res) => {
@@ -50,6 +53,19 @@ function localSetup(req) {
   if (req.get('forwarded') || req.get('x-forwarded-for') || req.get('x-forwarded-host')) return false;
   return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(req.get('host') || '');
 }
+
+r.route('/internet-share').all(auth(['professor']), wrap((req, res) => {
+  if (!isPrimaryProfessor(req.user) || !localSetup(req) ||
+      (req.method !== 'GET' && req.get('origin') !== 'http://' + req.get('host'))) {
+    return res.status(403).json({ error: 'Ouvre Arena sur l’ordinateur qui héberge la partie.' });
+  }
+  res.set('Cache-Control', 'no-store');
+  if (req.method === 'GET') return res.json(share.status());
+  if (req.method === 'DELETE') return res.json(share.stop());
+  if (req.method !== 'POST') return res.sendStatus(405);
+  if (!share.available()) return res.status(503).json({ error: 'Le composant de connexion Internet est indisponible.' });
+  return res.json(share.start(req.socket.localPort));
+}));
 
 r.get('/setup/first-access', wrap((req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -129,6 +145,14 @@ function createAccount({ username, name, role, companyId, gameId, post }) {
   return { id: Number(info.lastInsertRowid), username: un, password: pw };
 }
 
+const usernameFormat = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+const asText = (value) => typeof value === 'string' ? value : '';
+const normalUsername = (value) => asText(value).trim().toLowerCase();
+const userById = (id) => db.prepare('SELECT * FROM users WHERE id=?').get(id);
+const activeProfessorInvite = (username) => db.prepare(
+  'SELECT digest FROM professor_invites WHERE username=? AND expires_at>?'
+).get(username, now());
+
 r.get(
   '/join/:code',
   wrap((req, res) => {
@@ -145,24 +169,28 @@ r.post(
     if (!isPrimaryProfessor(req.user)) {
       return res.status(403).json({ error: 'Seul le professeur responsable du serveur peut créer une invitation.' });
     }
+    const username = normalUsername(req.body?.username);
+    if (!usernameFormat.test(username)) return res.status(400).json({ error: 'Choisis un identifiant de 3 à 32 caractères, sans espace ni accent.' });
+    if (db.prepare('SELECT id FROM users WHERE username=?').get(username)) {
+      return res.status(409).json({ error: 'Cet identifiant est déjà utilisé.' });
+    }
     const code = crypto.randomBytes(18).toString('base64url');
     const digest = crypto.createHash('sha256').update(code).digest('hex');
     db.prepare(
-      'INSERT INTO professor_invitation(slot,digest) VALUES(1,?) ON CONFLICT(slot) DO UPDATE SET digest=excluded.digest'
-    ).run(digest);
-    res.set('Cache-Control', 'no-store').json({ code });
+      `INSERT INTO professor_invites(username,digest,expires_at) VALUES(?,?,?)
+       ON CONFLICT(username) DO UPDATE SET digest=excluded.digest, expires_at=excluded.expires_at`
+    ).run(username, digest, now() + 7 * 24 * 60 * 60 * 1000);
+    res.set('Cache-Control', 'no-store').json({ username, code });
   })
 );
 
-r.post(
-  '/auth/register-professor',
-  wrap((req, res) => {
-    const asText = (value) => typeof value === 'string' ? value : '';
+function registerProfile(role) {
+  return wrap((req, res) => {
     const b = req.body || {};
-    const username = asText(b.username).trim().toLowerCase();
+    const username = normalUsername(b.username);
     const name = asText(b.name).trim();
     const password = asText(b.password);
-    if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) {
+    if (!usernameFormat.test(username)) {
       return res.status(400).json({ error: 'Utilise entre 3 et 32 caractères pour ton identifiant, avec des lettres sans accent, des chiffres, un point, un tiret ou un trait bas.' });
     }
     if (name.length < 2 || name.length > 60) {
@@ -172,29 +200,34 @@ r.post(
       return res.status(400).json({ error: 'Choisis un mot de passe de 8 caractères minimum et 72 octets maximum.' });
     }
 
-    const key = 'professor-registration|' + req.ip;
-    if (limiter.blocked(key)) {
-      return res.status(429).json({ error: 'Trop d’essais, réessaie dans 10 minutes.' });
+    const reserved = activeProfessorInvite(username);
+    if (role === 'professor') {
+      const key = 'professor-registration|' + req.ip;
+      if (limiter.blocked(key)) return res.status(429).json({ error: 'Trop d’essais, réessaie dans 10 minutes.' });
+      const candidate = crypto.createHash('sha256').update(asText(b.code).trim()).digest();
+      if (!reserved || !crypto.timingSafeEqual(candidate, Buffer.from(reserved.digest, 'hex'))) {
+        limiter.fail(key);
+        return res.status(403).json({ error: 'Invitation invalide, expirée ou déjà utilisée.' });
+      }
+      limiter.ok(key);
     }
-    const invitation = asText(b.code).trim();
-    const stored = db.prepare('SELECT digest FROM professor_invitation WHERE slot=1').get();
-    const candidate = crypto.createHash('sha256').update(invitation).digest();
-    if (!stored || !crypto.timingSafeEqual(candidate, Buffer.from(stored.digest, 'hex'))) {
-      limiter.fail(key);
-      return res.status(403).json({ error: 'Invitation invalide. Demande le code au professeur responsable du serveur.' });
-    }
-    limiter.ok(key);
-    if (db.prepare('SELECT id FROM users WHERE username=?').get(username)) {
+    if ((role === 'student' && reserved) || db.prepare('SELECT id FROM users WHERE username=?').get(username)) {
       return res.status(409).json({ error: 'Cet identifiant est déjà pris.' });
     }
     const hash = bcrypt.hashSync(password, 10);
-    const created = db.prepare(
-      "INSERT INTO users(username,hash,role,name,must_change,created_at) VALUES(?,?,'professor',?,0,?)"
-    ).run(username, hash, name, now());
-    const user = db.prepare('SELECT * FROM users WHERE id=?').get(Number(created.lastInsertRowid));
+    const user = db.transaction(() => {
+      const created = db.prepare(
+        'INSERT INTO users(username,hash,role,name,must_change,created_at) VALUES(?,?,?,?,0,?)'
+      ).run(username, hash, role, name, now());
+      if (role === 'professor') db.prepare('DELETE FROM professor_invites WHERE username=?').run(username);
+      return userById(Number(created.lastInsertRowid));
+    })();
     res.set('Cache-Control', 'no-store').status(201).json({ token: sign(user), user: pub(user) });
-  })
-);
+  });
+}
+
+r.post('/auth/register-professor', registerProfile('professor'));
+r.post('/auth/register-student', registerProfile('student'));
 
 r.post(
   '/auth/login',
@@ -204,7 +237,9 @@ r.post(
     const key = un + '|' + req.ip;
     if (limiter.blocked(key)) return res.status(429).json({ error: 'Trop d’essais, réessaie dans 10 minutes' });
     const u = db.prepare('SELECT * FROM users WHERE username=?').get(un);
-    const good = !!u && !u.suspended && bcrypt.compareSync(pw, u.hash);
+    const linked = u && ['ceo', 'member'].includes(u.role) &&
+      db.prepare('SELECT 1 FROM student_games WHERE account_id=?').get(u.id);
+    const good = !!u && !u.suspended && !linked && bcrypt.compareSync(pw, u.hash);
     db.prepare('INSERT INTO logins(user_id,username,ip,at,ok) VALUES(?,?,?,?,?)').run(u ? u.id : null, un, req.ip, now(), good ? 1 : 0);
     if (!good) {
       limiter.fail(key);
@@ -220,18 +255,170 @@ r.post(
   '/auth/change-password',
   auth(),
   wrap((req, res) => {
+    if (req.user.student_profile_id) {
+      return res.status(409).json({ error: 'Reviens à ton profil étudiant pour changer ton mot de passe.' });
+    }
     const { oldPassword, newPassword } = req.body || {};
     if (!bcrypt.compareSync(String(oldPassword || ''), req.user.hash)) return res.status(400).json({ error: 'Ancien mot de passe incorrect' });
     if (!newPassword || String(newPassword).length < 8) return res.status(400).json({ error: '8 caractères minimum' });
     if (String(newPassword) === String(oldPassword)) return res.status(400).json({ error: 'Choisis un mot de passe différent' });
     db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=0 WHERE id=?').run(bcrypt.hashSync(String(newPassword), 10), req.user.id);
     if (req.user.role === 'professor' && req.user.must_change) removeOwnerPasswordFile();
+    hub.disconnectUser(req.user.id);
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
     res.json({ token: sign(u), user: pub(u) });
   })
 );
 
 r.get('/me', auth(), (req, res) => res.json({ user: pub(req.user), serverNow: now() }));
+
+const student = auth(['student']);
+const professor = auth(['professor']);
+const playerAccount = auth(['ceo', 'member']);
+
+function vacantCeo(gameId, companyId) {
+  return db.prepare(
+    `SELECT u.* FROM users u WHERE u.role='ceo' AND u.game_id=? AND u.company_id=? AND u.suspended=0
+     AND NOT EXISTS (SELECT 1 FROM student_games sg WHERE sg.account_id=u.id)
+     AND NOT EXISTS (SELECT 1 FROM logins l WHERE l.user_id=u.id AND l.ok=1)`
+  ).get(gameId, companyId);
+}
+
+function studentInvitations(gameId) {
+  return db.prepare(
+    `SELECT sg.student_id, sg.post, sg.account_id IS NULL AS pending, u.name, u.username, c.name AS company
+     FROM student_games sg JOIN users u ON u.id=sg.student_id JOIN companies c ON c.id=sg.company_id
+     WHERE sg.game_id=? ORDER BY sg.created_at DESC`
+  ).all(gameId);
+}
+
+r.post('/games/:id/student-invitations', professor, wrap((req, res) => {
+  const g = own(req, res);
+  if (!g) return;
+  if (g.status === 'finished') return res.status(409).json({ error: 'Cette partie est terminée.' });
+  const b = req.body || {};
+  const profile = db.prepare("SELECT id FROM users WHERE role='student' AND username=? AND suspended=0")
+    .get(normalUsername(b.username));
+  if (!profile) return res.status(404).json({ error: 'Profil étudiant introuvable sur ce serveur.' });
+  const company = db.prepare('SELECT id, bot FROM companies WHERE id=? AND game_id=?').get(Number(b.companyId), g.id);
+  const post = asText(b.post);
+  if (!company || company.bot || (post !== 'PDG' && !POSTS.includes(post))) {
+    return res.status(400).json({ error: 'Choisis une équipe en jeu et un poste.' });
+  }
+  if (db.prepare('SELECT 1 FROM student_games WHERE student_id=? AND game_id=?').get(profile.id, g.id)) {
+    return res.status(409).json({ error: 'Ce profil a déjà une invitation ou une place dans cette partie.' });
+  }
+  if (post === 'PDG' && (!vacantCeo(g.id, company.id) ||
+      db.prepare("SELECT 1 FROM student_games WHERE company_id=? AND post='PDG'").get(company.id))) {
+    return res.status(409).json({ error: 'La place de PDG de cette équipe est déjà utilisée ou réservée.' });
+  }
+  db.prepare('INSERT INTO student_games(student_id,game_id,company_id,post,created_at) VALUES(?,?,?,?,?)')
+    .run(profile.id, g.id, company.id, post, now());
+  hub.notifyProfile(profile.id);
+  res.status(201).json({ ok: true });
+}));
+
+r.delete('/games/:id/student-invitations/:studentId', professor, wrap((req, res) => {
+  const g = own(req, res);
+  if (!g) return;
+  const id = Number(req.params.studentId);
+  const result = db.prepare('DELETE FROM student_games WHERE game_id=? AND student_id=? AND account_id IS NULL')
+    .run(g.id, id);
+  if (!result.changes) return res.status(404).json({ error: 'Invitation en attente introuvable.' });
+  hub.notifyProfile(id);
+  res.json({ ok: true });
+}));
+
+r.get('/student/games', student, wrap((req, res) => {
+  const games = db.prepare(
+    `SELECT g.id, g.name, g.status, p.name AS professor, c.name AS company, sg.post,
+     sg.account_id IS NULL AS pending, COALESCE(a.suspended,0) AS suspended
+     FROM student_games sg JOIN games g ON sg.game_id=g.id JOIN users p ON p.id=g.professor_id
+     JOIN companies c ON c.id=sg.company_id LEFT JOIN users a ON a.id=sg.account_id
+     WHERE sg.student_id=? ORDER BY sg.created_at DESC`
+  ).all(req.user.id);
+  res.json({ games });
+}));
+
+r.post('/student/games/:id/access', student, wrap((req, res) => {
+  const profile = req.user;
+  const invitation = db.prepare(
+    `SELECT sg.*, g.status FROM student_games sg JOIN games g ON g.id=sg.game_id
+     WHERE sg.student_id=? AND sg.game_id=?`
+  ).get(profile.id, Number(req.params.id));
+  if (!invitation) return res.status(404).json({ error: 'Invitation introuvable.' });
+
+  let account = invitation.account_id ? userById(invitation.account_id) : null;
+  if (!account) {
+    if (invitation.status === 'finished') return res.status(409).json({ error: 'Cette partie est terminée.' });
+    const ceo = invitation.post === 'PDG' ? vacantCeo(invitation.game_id, invitation.company_id) : null;
+    if (invitation.post === 'PDG' && !ceo) {
+      return res.status(409).json({ error: 'Cette place de PDG a été prise. Contacte ton professeur.' });
+    }
+    account = db.transaction(() => {
+      let id;
+      if (ceo) {
+        id = ceo.id;
+        db.prepare("UPDATE users SET name=?, hash='!', must_change=0, tv=tv+1 WHERE id=?").run(profile.name, id);
+      } else {
+        const created = db.prepare(
+          `INSERT INTO users(username,hash,role,name,company_id,game_id,post,must_change,created_at)
+           VALUES(?,'!','member',?,?,?,?,0,?)`
+        ).run(uniqueUsername('joueur' + profile.id), profile.name, invitation.company_id, invitation.game_id, invitation.post, now());
+        id = Number(created.lastInsertRowid);
+      }
+      db.prepare('UPDATE student_games SET account_id=? WHERE student_id=? AND game_id=?')
+        .run(id, profile.id, invitation.game_id);
+      return userById(id);
+    })();
+    if (ceo) hub.disconnectUser(ceo.id);
+    hub.notifyProfile(profile.id);
+    hub.notify(db.prepare('SELECT * FROM games WHERE id=?').get(invitation.game_id));
+  }
+  if (account.suspended) return res.status(403).json({ error: 'Ton accès à cette équipe est suspendu.' });
+  res.set('Cache-Control', 'no-store').json({
+    token: signTeam(profile, account), user: pub({ ...account, student_profile_id: profile.id }),
+  });
+}));
+
+r.delete('/student/games/:id/invitation', student, wrap((req, res) => {
+  const gameId = Number(req.params.id);
+  const result = db.prepare('DELETE FROM student_games WHERE student_id=? AND game_id=? AND account_id IS NULL')
+    .run(req.user.id, gameId);
+  if (!result.changes) return res.status(404).json({ error: 'Invitation en attente introuvable.' });
+  hub.notify(db.prepare('SELECT * FROM games WHERE id=?').get(gameId));
+  res.json({ ok: true });
+}));
+
+r.post('/student/profile', playerAccount, wrap((req, res) => {
+  const profile = req.user.student_profile_id && userById(req.user.student_profile_id);
+  if (!profile) return res.status(404).json({ error: 'Profil étudiant introuvable.' });
+  res.set('Cache-Control', 'no-store').json({ token: sign(profile), user: pub(profile) });
+}));
+
+r.post('/student/enable-profile', playerAccount, wrap((req, res) => {
+  const account = req.user;
+  if (account.student_profile_id) return res.status(409).json({ error: 'Ce profil est déjà activé.' });
+  if (!db.prepare('SELECT 1 FROM companies WHERE id=? AND game_id=?').get(account.company_id, account.game_id)) {
+    return res.status(404).json({ error: 'Équipe introuvable.' });
+  }
+  if (account.role === 'ceo' &&
+      db.prepare("SELECT 1 FROM student_games WHERE company_id=? AND post='PDG'").get(account.company_id)) {
+    return res.status(409).json({ error: 'Une invitation PDG est en cours pour cette équipe. Contacte ton professeur.' });
+  }
+  const profile = db.transaction(() => {
+    db.prepare("UPDATE users SET username=?, hash='!', tv=tv+1 WHERE id=?")
+      .run(uniqueUsername('joueur' + account.id), account.id);
+    const created = db.prepare("INSERT INTO users(username,hash,role,name,created_at) VALUES(?,?,'student',?,?)")
+      .run(account.username, account.hash, account.name, now());
+    const id = Number(created.lastInsertRowid);
+    db.prepare('INSERT INTO student_games(student_id,game_id,company_id,post,account_id,created_at) VALUES(?,?,?,?,?,?)')
+      .run(id, account.game_id, account.company_id, account.role === 'ceo' ? 'PDG' : account.post || 'Autre', account.id, now());
+    return userById(id);
+  })();
+  hub.disconnectUser(account.id);
+  res.set('Cache-Control', 'no-store').json({ token: sign(profile), user: pub(profile) });
+}));
 
 r.put(
   '/me',
@@ -242,7 +429,7 @@ r.put(
     const un = String(b.username || req.user.username).trim().toLowerCase();
     if (un.length < 3) return res.status(400).json({ error: 'Identifiant trop court' });
     const clash = db.prepare('SELECT id FROM users WHERE username=? AND id<>?').get(un, req.user.id);
-    if (clash) return res.status(409).json({ error: 'Cet identifiant est déjà pris' });
+    if (clash || activeProfessorInvite(un)) return res.status(409).json({ error: 'Cet identifiant est déjà pris' });
     db.prepare('UPDATE users SET name=?, username=? WHERE id=?').run(name, un, req.user.id);
     res.json({ user: pub(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id)) });
   })
@@ -348,6 +535,7 @@ function gameDetail(g) {
     medals,
     macros,
     proposals,
+    studentInvitations: studentInvitations(g.id),
     posts: POSTS,
     announcements: db.prepare('SELECT a.*, c.name AS company FROM announcements a LEFT JOIN companies c ON c.id=a.company_id WHERE a.game_id=? ORDER BY a.id DESC LIMIT 40').all(g.id),
     settlements: db.prepare('SELECT s.*, c.name AS company FROM settlements s JOIN companies c ON c.id=s.company_id WHERE s.game_id=? ORDER BY s.final_net DESC').all(g.id),
@@ -536,9 +724,11 @@ r.get(
     if (!g) return;
     const rows = db
       .prepare(
-        `SELECT u.id, u.username, u.name, u.role, u.post, u.suspended, u.must_change, u.company_id, c.name AS company,
+        `SELECT u.id, COALESCE(p.username,u.username) AS username, u.name, u.role, u.post, u.suspended,
+         u.must_change, u.company_id, c.name AS company, sg.student_id AS student_profile_id,
          (SELECT MAX(at) FROM logins l WHERE l.user_id=u.id AND l.ok=1) AS last_login
-         FROM users u LEFT JOIN companies c ON c.id=u.company_id WHERE u.game_id=? ORDER BY u.company_id, u.id`
+         FROM users u LEFT JOIN companies c ON c.id=u.company_id LEFT JOIN student_games sg ON sg.account_id=u.id
+         LEFT JOIN users p ON p.id=sg.student_id WHERE u.game_id=? ORDER BY u.company_id, u.id`
       )
       .all(g.id);
     res.json({ accounts: rows });
@@ -576,6 +766,7 @@ r.put(
     const u = ownAccount(req, res);
     if (!u) return;
     db.prepare('UPDATE users SET suspended=?, tv=tv+1 WHERE id=?').run((req.body || {}).suspended ? 1 : 0, u.id);
+    hub.disconnectUser(u.id);
     res.json({ ok: true });
   })
 );
@@ -586,6 +777,9 @@ r.post(
   wrap((req, res) => {
     const u = ownAccount(req, res);
     if (!u) return;
+    if (db.prepare('SELECT 1 FROM student_games WHERE account_id=?').get(u.id)) {
+      return res.status(409).json({ error: 'Cet étudiant utilise le mot de passe de son profil personnel.' });
+    }
     const pw = randomPassword();
     db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=1, suspended=0 WHERE id=?').run(bcrypt.hashSync(pw, 8), u.id);
     res.json({ company: u.name, username: u.username, password: pw });
@@ -599,6 +793,7 @@ r.post(
     const u = ownAccount(req, res);
     if (!u) return;
     db.prepare('UPDATE users SET tv=tv+1 WHERE id=?').run(u.id);
+    hub.disconnectUser(u.id);
     res.json({ ok: true });
   })
 );
@@ -611,6 +806,7 @@ r.delete(
     if (!u) return;
     if (u.role === 'ceo') return res.status(400).json({ error: 'Un PDG ne se supprime pas : réinitialise ou suspends son compte' });
     db.prepare('DELETE FROM users WHERE id=?').run(u.id);
+    hub.disconnectUser(u.id);
     res.json({ ok: true });
   })
 );
@@ -651,6 +847,9 @@ r.post(
     if (!g) return;
     const u = db.prepare("SELECT * FROM users WHERE role='ceo' AND company_id=?").get(Number(req.params.cid));
     if (!u || u.game_id !== g.id) return res.status(404).json({ error: 'PDG introuvable' });
+    if (db.prepare('SELECT 1 FROM student_games WHERE account_id=?').get(u.id)) {
+      return res.status(409).json({ error: 'Ce PDG utilise le mot de passe de son profil personnel.' });
+    }
     const pw = randomPassword();
     db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=1, suspended=0 WHERE id=?').run(bcrypt.hashSync(pw, 8), u.id);
     const c = db.prepare('SELECT name FROM companies WHERE id=?').get(u.company_id);

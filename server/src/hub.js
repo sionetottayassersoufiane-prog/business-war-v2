@@ -10,7 +10,7 @@ function attach(server, verify) {
       ws.close();
       return;
     }
-    const c = { ws, meta: { userId: u.id, role: u.role, gameId: u.game_id, companyId: u.company_id } };
+    const c = { ws, meta: { userId: u.id, role: u.role, gameId: u.game_id, companyId: u.company_id, profileId: u.student_profile_id } };
     clients.add(c);
     ws.on('close', () => clients.delete(c));
     ws.on('error', () => clients.delete(c));
@@ -34,8 +34,16 @@ function isOnline(companyId) {
 
 function disconnectUser(userId) {
   for (const client of clients) {
-    if (client.meta.userId === userId) client.ws.close();
+    if (client.meta.userId === userId || client.meta.profileId === userId) client.ws.close();
   }
 }
 
-module.exports = { attach, notify, isOnline, disconnectUser };
+function notifyProfile(studentId) {
+  for (const client of clients) {
+    if (client.meta.userId === studentId && client.ws.readyState === 1) {
+      client.ws.send(JSON.stringify({ type: 'invitations' }));
+    }
+  }
+}
+
+module.exports = { attach, notify, isOnline, disconnectUser, notifyProfile };

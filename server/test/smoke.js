@@ -33,7 +33,8 @@ function check(label, cond, extra) {
   pt = chg.data.token;
   const upd = await api('PUT', '/me', { name: 'Dr Banaon', username: 'banaon' }, pt);
   check('le professeur modifie son nom et son identifiant', upd.status === 200 && upd.data.user.username === 'banaon', upd);
-  const invitation = await api('POST', '/auth/professor-invitation', {}, pt);
+  const authorize = (username) => api('POST', '/auth/professor-invitation', { username }, pt);
+  const invitation = await authorize(newProfessor.username);
   check('le professeur responsable peut inviter ses collègues', invitation.status === 200 && !!invitation.data.code, invitation.status);
   const invited = await api('POST', '/auth/register-professor', { ...newProfessor, code: invitation.data.code });
   check('le professeur invité obtient son propre compte', invited.status === 201 && invited.data.user.role === 'professor' && !invited.data.user.mustChange, invited.status);
@@ -41,18 +42,24 @@ function check(label, cond, extra) {
   const duplicate = await api('POST', '/auth/register-professor', {
     ...newProfessor, username: newProfessor.username.toUpperCase(), code: invitation.data.code,
   });
-  check('les identifiants professeur sont uniques', duplicate.status === 409, duplicate.status);
-  const another = await api('POST', '/auth/register-professor', {
+  check('une invitation professeur ne se réutilise pas', duplicate.status === 403 || duplicate.status === 409, duplicate.status);
+  const wrongRecipient = await api('POST', '/auth/register-professor', {
     ...newProfessor, username: 'prof.deux.test', code: invitation.data.code,
   });
-  check('une invitation peut servir à plusieurs professeurs', another.status === 201, another.status);
+  check('un code de professeur est lié à son identifiant', wrongRecipient.status === 403, wrongRecipient.status);
+  const secondInvitation = await authorize('prof.deux.test');
+  const another = await api('POST', '/auth/register-professor', {
+    ...newProfessor, username: secondInvitation.data.username, code: secondInvitation.data.code,
+  });
+  check('un autre collègue reçoit son propre code', another.status === 201, another.status);
   const invitedLogin = await api('POST', '/auth/login', newProfessor);
   check('le collègue peut se reconnecter avec ses identifiants', invitedLogin.status === 200 && invitedLogin.data.user.id === invited.data.user.id, invitedLogin.status);
-  const deniedInvitation = await api('POST', '/auth/professor-invitation', {}, invitedToken);
+  const deniedInvitation = await api('POST', '/auth/professor-invitation', { username: 'prof.interdit.test' }, invitedToken);
   check('le professeur invité ne peut pas remplacer le code d’invitation', deniedInvitation.status === 403, deniedInvitation.status);
-  const renewal = await api('POST', '/auth/professor-invitation', {}, pt);
+  const previous = await authorize('prof.obsolete.test');
+  const renewal = await authorize('prof.obsolete.test');
   const obsolete = await api('POST', '/auth/register-professor', {
-    ...newProfessor, username: 'prof.obsolete.test', code: invitation.data.code,
+    ...newProfessor, username: 'prof.obsolete.test', code: previous.data.code,
   });
   check('un nouveau code invalide le code précédent', renewal.status === 200 && obsolete.status === 403, obsolete.status);
 
@@ -94,6 +101,51 @@ function check(label, cond, extra) {
   const join = await api('GET', '/join/' + created.data.code);
   check('code de partie reconnu', join.status === 200 && join.data.name === 'Partie test', join);
 
+  const learner = { username: 'etudiante.test', name: 'Étudiante Arena', password: 'Arena-Etudiante-2026', role: 'professor' };
+  const learnerSignup = await api('POST', '/auth/register-student', learner);
+  const learnerToken = learnerSignup.data.token;
+  check('un profil public reçoit uniquement le rôle étudiant', learnerSignup.status === 201 &&
+    learnerSignup.data.user.role === 'student', learnerSignup.status);
+  const promotion = await api('POST', '/auth/register-professor', {
+    ...learner, username: 'prof.faux.test', code: created.data.code,
+  });
+  check('un code de partie ne donne pas accès au rôle professeur', promotion.status === 403 &&
+    (await api('POST', '/games', {}, learnerToken)).status === 403, promotion.status);
+  const secondDetail = await api('GET', '/games/' + secondGame.data.gameId, null, invitedToken);
+  const ownerDetail = await api('GET', '/games/' + gid, null, pt);
+  const slots = ownerDetail.data.companies;
+  const invitationA = { username: learner.username, companyId: slots[0].id, post: 'Finance' };
+  const invitationB = { username: learner.username, companyId: secondDetail.data.companies[0].id, post: 'PDG' };
+  const invitePath = (id) => '/games/' + id + '/student-invitations';
+  const accessPath = (id) => '/student/games/' + id + '/access';
+  const crossInvite = await api('POST', invitePath(gid), invitationA, invitedToken);
+  check('un professeur ne peut pas inviter dans une classe d’un autre', crossInvite.status === 404, crossInvite.status);
+  const fromOwner = await api('POST', invitePath(gid), invitationA, pt);
+  const fromColleague = await api('POST', invitePath(secondGame.data.gameId), invitationB, invitedToken);
+  check('les deux professeurs peuvent inviter le même profil dans leurs parties', fromOwner.status === 201 &&
+    fromColleague.status === 201, [fromOwner, fromColleague]);
+  const thirdStudent = await api('POST', '/auth/register-student', { ...learner, username: 'etudiant.autre' });
+  check('une invitation est visible uniquement par le profil désigné',
+    (await api('POST', accessPath(gid), {}, thirdStudent.data.token)).status === 404);
+  const inbox = await api('GET', '/student/games', null, learnerToken);
+  check('le profil voit ses deux invitations', inbox.status === 200 &&
+    inbox.data.games?.length === 2 && inbox.data.games.every(g => g.pending), inbox);
+  const memberScope = await api('POST', accessPath(gid), {}, learnerToken);
+  const ceoScope = await api('POST', accessPath(secondGame.data.gameId), {}, learnerToken);
+  check('les invitations ouvrent les bons droits dans chaque équipe', memberScope.data.user?.role === 'member' &&
+    ceoScope.data.user?.role === 'ceo' && memberScope.data.user.gameId === gid &&
+    ceoScope.data.user.gameId === secondGame.data.gameId, [memberScope.status, ceoScope.status]);
+  const returnToProfile = await api('POST', '/student/profile', {}, ceoScope.data.token);
+  const relogin = await api('POST', '/auth/login', learner);
+  const accepted = await api('GET', '/student/games', null, relogin.data.token);
+  check('une seule connexion retrouve les deux parties acceptées', returnToProfile.data.user?.id === learnerSignup.data.user.id &&
+    accepted.data.games?.length === 2 && accepted.data.games.every(g => !g.pending), accepted);
+  const decline = { ...invitationA, username: 'etudiant.autre' };
+  const sent = await api('POST', invitePath(gid), decline, pt);
+  const declined = await api('DELETE', '/student/games/' + gid + '/invitation', null, thirdStudent.data.token);
+  check('un étudiant peut refuser une invitation en attente', sent.status === 201 && declined.status === 200 &&
+    (await api('GET', '/student/games', null, thirdStudent.data.token)).data.games?.length === 0, declined);
+
   const l0 = await api('POST', '/auth/login', { username: cred[0].username, password: cred[0].password });
   check('PDG doit changer son mot de passe temporaire', l0.status === 200 && l0.data.user.mustChange, l0);
   const c0 = await api('POST', '/auth/change-password', { oldPassword: cred[0].password, newPassword: 'PdgSecret2026' }, l0.data.token);
@@ -104,7 +156,14 @@ function check(label, cond, extra) {
     return c.data.token;
   };
   const t1 = await lg(1);
-  const t2 = await lg(2);
+  const legacyToken = await lg(2);
+  const converted = await api('POST', '/student/enable-profile', {}, legacyToken);
+  const preserved = await api('POST', accessPath(gid), {}, converted.data.token);
+  check('un ancien compte conserve sa partie, son rôle et son identifiant de connexion',
+    converted.data.user?.username === cred[2].username && preserved.data.user?.role === 'ceo' &&
+    (await api('POST', '/auth/login', { username: cred[2].username, password: 'PdgSecret2026' })).data.user?.role === 'student',
+    [converted.status, preserved.status]);
+  const t2 = preserved.data.token;
 
   const before = await api('PUT', '/company/decision', { invest: 300000 }, t0);
   check('décision refusée avant le lancement', before.status === 400, before);
@@ -144,7 +203,7 @@ function check(label, cond, extra) {
   const memberDossier = dossiers.find((d) => d.post === 'Marketing' && d.title.startsWith('[Poste vacant'));
   const mAns = await api('POST', `/company/dossiers/${dossiers[1].id}/answer`, { choice: 0 }, tm);
   check('un membre ne traite pas un dossier d’un autre poste', mAns.status === 403 || mAns.status === 200, mAns);
-  check('postes vacants cumulés sur le PDG', dossiers.every((d) => d.post === 'PDG' || d.post === 'Marketing'), dossiers.map((d) => d.post));
+  check('postes vacants cumulés sur le PDG', dossiers.every((d) => ['PDG', 'Marketing', 'Finance'].includes(d.post)), dossiers.map((d) => d.post));
   check('6 cadres clés par entreprise', v0b.data.staff.length === 6 && v0b.data.staff[0].mood, v0b.data.staff);
   check('objectif du conseil visible', v0b.data.board.on === true && v0b.data.board.target > 0, v0b.data.board);
 
@@ -254,7 +313,7 @@ function check(label, cond, extra) {
   check('lien de téléchargement invalide refusé', bad.status === 401, bad.status);
 
   const acc = await api('GET', `/games/${gid}/accounts`, null, pt);
-  const target = acc.data.accounts.find((a) => a.role === 'member');
+  const target = acc.data.accounts.find((a) => a.username === appr.data.username);
   const susp = await api('PUT', `/accounts/${target.id}`, { suspended: true }, pt);
   const lsusp = await api('POST', '/auth/login', { username: appr.data.username, password: 'MembreSecret2026' });
   check('compte suspendu refusé', susp.status === 200 && lsusp.status === 401, lsusp);

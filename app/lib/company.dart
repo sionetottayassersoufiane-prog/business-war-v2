@@ -61,6 +61,7 @@ class _CompanyScreenState extends State<CompanyScreen> {
   String memberPost = 'Marketing';
 
   Session get s => widget.session;
+  bool get usesStudentProfile => s.user?['studentProfileId'] != null;
   bool get isCeo => s.role == 'ceo';
   bool get readOnly => widget.viewCompanyId != null;
   bool get observer => d?['observer'] == true;
@@ -117,6 +118,27 @@ class _CompanyScreenState extends State<CompanyScreen> {
         return;
       }
       setState(() => error = e.toString());
+    }
+  }
+
+  Future<void> _studentProfile() async {
+    if (!usesStudentProfile) {
+      final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Activer mon profil étudiant'),
+        content: const Text('Tu gardes ton identifiant, ton mot de passe et ton équipe. Tes autres invitations apparaîtront dans ce profil.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Activer mon profil')),
+        ],
+      ));
+      if (accepted != true || !mounted) return;
+    }
+    try {
+      final response = await s.api.post(usesStudentProfile ? '/student/profile' : '/student/enable-profile');
+      if (!mounted) return;
+      await s.setToken(response['token'] as String, Map<String, dynamic>.from(response['user'] as Map));
+    } catch (e) {
+      if (mounted) handleError(context, s, e);
     }
   }
 
@@ -524,7 +546,12 @@ class _CompanyScreenState extends State<CompanyScreen> {
   Widget build(BuildContext context) {
     if (d == null) {
       return Scaffold(
-        appBar: AppBar(actions: [IconButton(icon: const Icon(Icons.logout), onPressed: s.logout)]),
+        appBar: AppBar(
+          leading: usesStudentProfile && !readOnly
+              ? IconButton(tooltip: 'Retour à mes parties', icon: const Icon(Icons.arrow_back), onPressed: _studentProfile)
+              : null,
+          actions: [IconButton(icon: const Icon(Icons.logout), onPressed: s.logout)],
+        ),
         body: Center(child: error != null ? Padding(padding: const EdgeInsets.all(24), child: Text(error!)) : const BwLogo(size: 80)),
       );
     }
@@ -533,7 +560,9 @@ class _CompanyScreenState extends State<CompanyScreen> {
       length: 8,
       child: Scaffold(
         appBar: AppBar(
-          leading: readOnly ? null : const Padding(padding: EdgeInsets.all(8), child: BwLogo(size: 32)),
+          leading: readOnly ? null : usesStudentProfile
+              ? IconButton(tooltip: 'Retour à mes parties', icon: const Icon(Icons.arrow_back), onPressed: _studentProfile)
+              : const Padding(padding: EdgeInsets.all(8), child: BwLogo(size: 32)),
           title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(company['name'] as String),
             Text('${u['name'] ?? ''} · ${u['post'] ?? ''}', style: const TextStyle(fontSize: 12)),
@@ -541,7 +570,21 @@ class _CompanyScreenState extends State<CompanyScreen> {
           actions: readOnly ? [] : [
             if (help) IconButton(tooltip: 'Glossaire', icon: const Icon(Icons.menu_book), onPressed: _showGlossary),
             IconButton(tooltip: 'Thème', icon: const Icon(Icons.brightness_6), onPressed: s.toggleTheme),
-            IconButton(tooltip: 'Changer mon mot de passe', icon: const Icon(Icons.key), onPressed: () => changePasswordDialog(context, s)),
+            if (!usesStudentProfile) PopupMenuButton<String>(
+              tooltip: 'Mon compte',
+              icon: const Icon(Icons.manage_accounts_outlined),
+              onSelected: (action) {
+                if (action == 'profile') {
+                  _studentProfile();
+                } else {
+                  changePasswordDialog(context, s);
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'profile', child: Text('Activer mon profil étudiant')),
+                PopupMenuItem(value: 'password', child: Text('Changer mon mot de passe')),
+              ],
+            ),
             IconButton(tooltip: 'Se déconnecter', icon: const Icon(Icons.logout), onPressed: s.logout),
           ],
           bottom: const TabBar(isScrollable: true, tabs: [

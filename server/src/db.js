@@ -30,9 +30,10 @@ CREATE TABLE IF NOT EXISTS users(
   tv INTEGER DEFAULT 0,
   created_at INTEGER
 );
-CREATE TABLE IF NOT EXISTS professor_invitation(
-  slot INTEGER PRIMARY KEY CHECK(slot = 1),
-  digest TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS professor_invites(
+  username TEXT PRIMARY KEY,
+  digest TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS games(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,6 +65,16 @@ CREATE TABLE IF NOT EXISTS companies(
   quality REAL,
   blocked INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS student_games(
+  student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  post TEXT NOT NULL,
+  account_id INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY(student_id, game_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS student_games_ceo ON student_games(company_id) WHERE post='PDG';
 CREATE TABLE IF NOT EXISTS decisions(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -88,31 +89,38 @@ class _ProfessorHomeState extends State<ProfessorHome> {
   }
 
   Future<void> _inviteProfessors() async {
-    final confirmed = await showDialog<bool>(
+    var username = '';
+    final confirmed = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Inviter des professeurs'),
-        content: const Text('Tu peux transmettre le même code à plusieurs collègues. Générer un nouveau code invalide le précédent.'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Réserve un identifiant à un collègue. Son code est valable une semaine et utilisable une seule fois.'),
+          const SizedBox(height: 12),
+          TextField(autocorrect: false, decoration: const InputDecoration(labelText: 'Identifiant du collègue'),
+            onChanged: (value) => username = value),
+        ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Générer un code')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, username.trim()), child: const Text('Générer un code')),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed == null || !mounted) return;
     try {
-      final invitation = await s.api.post('/auth/professor-invitation');
+      final invitation = await s.api.post('/auth/professor-invitation', {'username': confirmed});
       final code = invitation['code'] as String;
+      final details = 'Identifiant : ${invitation['username']}\nCode : $code';
       if (!mounted) return;
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Code d’invitation professeur'),
-          content: SelectableText(code),
+          content: SelectableText(details),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fermer')),
             FilledButton(onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: code));
+              await Clipboard.setData(ClipboardData(text: details));
               if (ctx.mounted) Navigator.pop(ctx);
             }, child: const Text('Copier le code')),
           ],
@@ -180,6 +188,16 @@ class _ProfessorHomeState extends State<ProfessorHome> {
                                         label: const Text('Inviter des professeurs'),
                                         onPressed: _inviteProfessors,
                                       ),
+                                    if (s.user?['canShareInternet'] == true &&
+                                        const ['localhost', '127.0.0.1', '::1'].contains(Uri.base.host))
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white,
+                                          side: const BorderSide(color: Color(0xFF9CAFC7))),
+                                        icon: const Icon(Icons.public),
+                                        label: const Text('Ouvrir un lien Internet'),
+                                        onPressed: () => showDialog<void>(context: context,
+                                          builder: (_) => _InternetShareDialog(api: s.api)),
+                                      ),
                                   ]),
                                 ]),
                               )),
@@ -222,6 +240,90 @@ class _ProfessorHomeState extends State<ProfessorHome> {
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GameScreen(session: s, gameId: game['id'] as int))),
       ),
+    );
+  }
+}
+
+class _InternetShareDialog extends StatefulWidget {
+  final Api api;
+  const _InternetShareDialog({required this.api});
+
+  @override
+  State<_InternetShareDialog> createState() => _InternetShareDialogState();
+}
+
+class _InternetShareDialogState extends State<_InternetShareDialog> {
+  Timer? _timer;
+  bool _busy = false;
+  Map? _status;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(() => widget.api.get('/internet-share'));
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (_status?['running'] == true) _load(() => widget.api.get('/internet-share'));
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load(Future<dynamic> Function() request) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final status = await request() as Map;
+      if (mounted) setState(() {
+        _status = status;
+        _error = status['error'] as String?;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _status?['url'] as String?;
+    final running = _status?['running'] == true;
+    return AlertDialog(
+      title: const Text('Lien Internet de la classe'),
+      content: SingleChildScrollView(child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Partage ce lien pour que chacun puisse utiliser sa propre connexion Internet. '
+            'Laisse Arena ouvert sur cet ordinateur. Le lien change à chaque ouverture.'),
+          if (running && url == null) const Padding(
+            padding: EdgeInsets.only(top: 16), child: Text('Ouverture du lien…')),
+          if (url != null) Padding(
+            padding: const EdgeInsets.only(top: 16), child: SelectableText(url)),
+          if (_error != null) Padding(
+            padding: const EdgeInsets.only(top: 16), child: Text(_error!)),
+        ],
+      )),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer la fenêtre')),
+        if (running) TextButton(onPressed: _busy ? null : () => _load(() => widget.api.delete('/internet-share')),
+          child: const Text('Couper l’accès Internet')),
+        if (!running) FilledButton(onPressed: _busy ? null : () => _load(() => widget.api.post('/internet-share')),
+          child: const Text('Activer le lien')),
+        if (url != null) FilledButton(onPressed: () async {
+          try {
+            await Clipboard.setData(ClipboardData(text: url));
+            if (context.mounted) toast(context, 'Lien copié');
+          } catch (_) {
+            if (context.mounted) toast(context, 'Sélectionne le lien affiché pour le copier.');
+          }
+        }, child: const Text('Copier le lien')),
+      ],
     );
   }
 }
@@ -1106,9 +1208,68 @@ class _GameScreenState extends State<GameScreen> {
     ]);
   }
 
+  Future<void> _inviteStudent() async {
+    final teams = companies.where((c) => c['bot'] == null).toList();
+    if (teams.isEmpty) return;
+    var team = teams.first['id'] as int;
+    var username = '';
+    var post = 'Marketing';
+    final posts = ['PDG', ...(d!['posts'] as List).cast<String>()];
+    final invitation = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('Inviter un étudiant'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(autocorrect: false, onChanged: (value) => username = value,
+            decoration: const InputDecoration(labelText: 'Identifiant du profil étudiant')),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(initialValue: team, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Équipe'),
+            items: [for (final c in teams) DropdownMenuItem(value: c['id'] as int, child: Text(c['name'] as String))],
+            onChanged: (value) => update(() => team = value ?? team)),
+          DropdownButtonFormField<String>(initialValue: post, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Poste'),
+            items: posts.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+            onChanged: (value) => update(() => post = value ?? post)),
+          if (post == 'PDG')
+            const Text('L’invitation réserve une place de PDG libre. L’étudiant entrera avec son profil.'),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, {'username': username.trim(), 'companyId': team, 'post': post}),
+            child: const Text('Envoyer l’invitation')),
+        ],
+      )),
+    );
+    if (invitation == null || !mounted) return;
+    try {
+      await s.api.post('/games/$gid/student-invitations', invitation);
+      await _load();
+      if (mounted) toast(context, 'Invitation envoyée dans le profil étudiant.');
+    } catch (e) {
+      if (mounted) handleError(context, s, e);
+    }
+  }
+
   Widget _comptes() {
     final proposals = d!['proposals'] as List<dynamic>;
+    final invitations = d!['studentInvitations'] as List<dynamic>? ?? const [];
     return ListView(padding: const EdgeInsets.all(12), children: [
+      if (g['status'] != 'finished' && companies.any((c) => c['bot'] == null))
+        FilledButton.icon(
+          icon: const Icon(Icons.person_add_alt_1),
+          label: const Text('Inviter un étudiant'),
+          onPressed: _inviteStudent,
+        ),
+      for (final invitation in invitations)
+        ListTile(
+          title: Text('${invitation['name']} · ${invitation['username']}'),
+          subtitle: Text('${invitation['company']} · ${invitation['post']} · ${invitation['pending'] == 1 ? 'En attente' : 'Acceptée'}'),
+          trailing: invitation['pending'] == 1 ? IconButton(tooltip: 'Annuler cette invitation',
+            icon: const Icon(Icons.close),
+            onPressed: () => _call(() => s.api.delete('/games/$gid/student-invitations/${invitation['student_id']}'))) : null,
+        ),
+      const SizedBox(height: 12),
       if (proposals.isNotEmpty) ...[
         const Text('Demandes des PDG', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: bwGold)),
         for (final raw in proposals)
@@ -1186,7 +1347,7 @@ class _GameScreenState extends State<GameScreen> {
               children: [
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   OutlinedButton(onPressed: () => _call(() => s.api.put('/accounts/${a['id']}', {'suspended': !susp})), child: Text(susp ? 'Réactiver' : 'Suspendre')),
-                  OutlinedButton(
+                  if (a['student_profile_id'] == null) OutlinedButton(
                     onPressed: () async {
                       try {
                         final r = await s.api.post('/accounts/${a['id']}/reset-password');
@@ -1199,7 +1360,10 @@ class _GameScreenState extends State<GameScreen> {
                     child: const Text('Nouveau mot de passe'),
                   ),
                   OutlinedButton(onPressed: () => _call(() => s.api.post('/accounts/${a['id']}/revoke-sessions')), child: const Text('Fermer ses sessions')),
-                  if (a['role'] != 'ceo') OutlinedButton(onPressed: () => _confirm('Supprimer', 'Supprimer définitivement ce compte ?', () => _call(() => s.api.delete('/accounts/${a['id']}'))), child: const Text('Supprimer')),
+                  if (a['role'] != 'ceo') OutlinedButton(
+                    onPressed: () => _confirm('Retirer de la partie', 'Retirer cet accès à la partie ?',
+                      () => _call(() => s.api.delete('/accounts/${a['id']}'))),
+                    child: const Text('Retirer')),
                 ]),
               ],
             ),

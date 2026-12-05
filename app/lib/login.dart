@@ -63,14 +63,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (mounted) setState(() => busy = false);
   }
 
-  Future<void> _registerProfessor() async {
+  Future<void> _registerProfile({required bool professor}) async {
     try {
       await s.setBaseUrl(server.text);
       if (!mounted) return;
       final account = await showDialog<Map<String, dynamic>>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _ProfessorRegistrationDialog(api: Api(s.baseUrl, null)),
+        builder: (_) => _RegistrationDialog(api: Api(s.baseUrl, null), professor: professor),
       );
       if (account == null || !mounted) return;
       await s.setToken(account['token'] as String, Map<String, dynamic>.from(account['user'] as Map));
@@ -111,6 +111,11 @@ class _LoginScreenState extends State<LoginScreen> {
             onPressed: busy ? null : _login,
             child: Padding(padding: const EdgeInsets.all(15), child: Text(busy ? 'Connexion…' : 'Se connecter')),
           ),
+          TextButton.icon(
+            onPressed: busy ? null : () => _registerProfile(professor: false),
+            icon: const Icon(Icons.school_outlined),
+            label: const Text('Créer un profil étudiant'),
+          ),
           const SizedBox(height: 18),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -127,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: TextStyle(color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: busy ? null : _registerProfessor,
+                  onPressed: busy ? null : () => _registerProfile(professor: true),
                   icon: const Icon(Icons.person_add_alt_1_outlined),
                   label: const Text('Créer un compte professeur'),
                 ),
@@ -226,15 +231,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _ProfessorRegistrationDialog extends StatefulWidget {
+class _RegistrationDialog extends StatefulWidget {
   final Api api;
-  const _ProfessorRegistrationDialog({required this.api});
+  final bool professor;
+  const _RegistrationDialog({required this.api, required this.professor});
 
   @override
-  State<_ProfessorRegistrationDialog> createState() => _ProfessorRegistrationDialogState();
+  State<_RegistrationDialog> createState() => _RegistrationDialogState();
 }
 
-class _ProfessorRegistrationDialogState extends State<_ProfessorRegistrationDialog> {
+class _RegistrationDialogState extends State<_RegistrationDialog> {
   final name = TextEditingController();
   final username = TextEditingController();
   final invitation = TextEditingController();
@@ -258,10 +264,10 @@ class _ProfessorRegistrationDialogState extends State<_ProfessorRegistrationDial
       error = null;
     });
     try {
-      final r = await widget.api.post('/auth/register-professor', {
+      final r = await widget.api.post(widget.professor ? '/auth/register-professor' : '/auth/register-student', {
         'name': name.text.trim(),
         'username': username.text.trim(),
-        'code': invitation.text.trim(),
+        if (widget.professor) 'code': invitation.text.trim(),
         'password': password.text,
       });
       if (mounted) Navigator.pop(context, Map<String, dynamic>.from(r as Map));
@@ -275,17 +281,22 @@ class _ProfessorRegistrationDialogState extends State<_ProfessorRegistrationDial
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Compte professeur'),
+      title: Text(widget.professor ? 'Compte professeur' : 'Profil étudiant'),
       content: SizedBox(width: 380, child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Saisis le code donné par le professeur responsable de ce serveur.'),
+          Text(widget.professor
+              ? 'Saisis l’identifiant et le code qui t’ont été remis par le responsable du serveur.'
+              : 'Transmets ensuite ton identifiant à tes professeurs pour recevoir leurs invitations.'),
           const SizedBox(height: 16),
           TextField(controller: name, enabled: !busy, decoration: const InputDecoration(labelText: 'Ton nom')),
           const SizedBox(height: 12),
           TextField(controller: username, enabled: !busy, decoration: const InputDecoration(labelText: 'Ton identifiant')),
           const SizedBox(height: 12),
-          TextField(controller: invitation, enabled: !busy, autocorrect: false, decoration: const InputDecoration(labelText: 'Code d’invitation')),
-          const SizedBox(height: 12),
+          if (widget.professor) ...[
+            TextField(controller: invitation, enabled: !busy, autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Code d’invitation')),
+            const SizedBox(height: 12),
+          ],
           TextField(controller: password, enabled: !busy, obscureText: true,
             onSubmitted: (_) => _create(),
             decoration: const InputDecoration(labelText: 'Ton mot de passe', helperText: 'Au moins 8 caractères')),

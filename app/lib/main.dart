@@ -3,6 +3,7 @@ import 'company.dart';
 import 'login.dart';
 import 'professor.dart';
 import 'session.dart';
+import 'student.dart';
 import 'theme.dart';
 
 void main() {
@@ -42,6 +43,8 @@ class _BusinessWarAppState extends State<BusinessWarApp> {
           home = ForceChangeScreen(session: session);
         } else if (session.role == 'professor') {
           home = ProfessorHome(session: session);
+        } else if (session.role == 'student') {
+          home = StudentHome(session: session);
         } else {
           home = CompanyScreen(session: session);
         }
