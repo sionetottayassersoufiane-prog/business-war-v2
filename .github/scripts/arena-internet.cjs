@@ -3,6 +3,7 @@ const { once } = require('node:events');
 const path = require('node:path');
 const WebSocket = require(path.join(process.argv[2], 'node_modules/ws'));
 const local = process.env.BASE;
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function api(origin, method, route, body, token) {
   const response = await fetch(origin + '/api' + route, {
@@ -16,34 +17,48 @@ async function api(origin, method, route, body, token) {
   return { status: response.status, ...result };
 }
 
+async function publicAddress(share) {
+  assert.equal((await share('POST')).running, true);
+  let lastObservation = 'aucune adresse annoncée';
+  for (let attempt = 0; attempt < 45; attempt++) {
+    const { url, error } = await share('GET');
+    if (error) throw new Error(error);
+    if (url) {
+      try {
+        const response = await fetch(url + '/health', { signal: AbortSignal.timeout(4000) });
+        if (response.ok) {
+          await response.body?.cancel();
+          return url;
+        }
+        lastObservation = 'HTTP ' + response.status;
+        await response.body?.cancel();
+      } catch (error) {
+        lastObservation = error.cause?.code || error.name;
+      }
+    }
+    await wait(2000);
+  }
+  throw new Error('Adresse HTTPS indisponible (' + lastObservation + ').');
+}
+
 (async () => {
   const owner = await api(local, 'POST', '/setup/first-access', { password: 'Arena-Test-Internet-2026' });
   assert.equal(owner.status, 200);
   const share = (method) => api(local, method, '/internet-share', method === 'POST' ? {} : null, owner.token);
   let ws;
   try {
-    assert.equal((await share('POST')).running, true);
     let address;
-    let lastObservation = 'aucune adresse annoncée';
-    for (let attempt = 0; attempt < 45; attempt++) {
-      const { url, error } = await share('GET');
-      if (error) throw new Error(error);
-      if (url) {
-        try {
-          const response = await fetch(url + '/health', { signal: AbortSignal.timeout(5000) });
-          if (response.ok) {
-            address = url;
-            break;
-          }
-          lastObservation = 'HTTP ' + response.status;
-          await response.body?.cancel();
-        } catch (error) {
-          lastObservation = error.cause?.code || error.name;
-        }
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        address = await publicAddress(share);
+        break;
+      } catch (error) {
+        console.error('Tentative ' + attempt + ' : ' + error.message);
+        if (attempt === 3) throw error;
+        await share('DELETE');
+        await wait(attempt * 15000);
       }
-      await new Promise(resolve => setTimeout(resolve, 2000));
     }
-    assert.ok(address, 'Le lien HTTPS public doit servir le contrôle de santé (' + lastObservation + ').');
     assert.equal((await fetch(address, { signal: AbortSignal.timeout(12000) })).status, 200);
     assert.equal((await api(address, 'POST', '/setup/first-access', { password: 'Arena-Autre-2026' })).status, 403);
     assert.equal((await api(address, 'POST', '/internet-share', {}, owner.token)).status, 403);

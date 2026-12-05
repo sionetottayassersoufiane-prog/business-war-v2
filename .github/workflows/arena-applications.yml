@@ -8,6 +8,10 @@ on:
         description: Version Arena à vérifier
         required: true
         type: string
+      internet_only:
+        description: Tester seulement la connexion publique
+        default: false
+        type: boolean
 permissions:
   contents: read
 env:
@@ -36,7 +40,7 @@ jobs:
           export BASE="http://127.0.0.1:8896"
           cat > "$work/trace-cloudflared" <<'SH'
           #!/bin/bash
-          exec "$ARENA_TUNNEL_BINARY" "$@" 2> >(tee "$ARENA_TUNNEL_LOG" >&2)
+          exec "$ARENA_TUNNEL_BINARY" "$@" 2> >(tee -a "$ARENA_TUNNEL_LOG" >&2)
           SH
           chmod +x "$work/trace-cloudflared"
           export ARENA_TUNNEL_BINARY="$resources/runtime/cloudflared"
@@ -51,7 +55,7 @@ jobs:
           curl --fail --silent --retry 15 --retry-delay 1 --retry-connrefused "$BASE/health"
           env -u GH_TOKEN "$resources/runtime/node" "$work/internet.cjs" "$resources/server"
   mac:
-    if: startsWith(inputs.tag || github.event.release.tag_name, 'arena-v')
+    if: startsWith(inputs.tag || github.event.release.tag_name, 'arena-v') && !inputs.internet_only
     strategy:
       fail-fast: false
       matrix:
@@ -92,7 +96,7 @@ jobs:
             -H "Origin: $base" -H 'Content-Type: application/json' \
             --data '{"password":"Arena-Mac-test-2026"}' | grep -q '"mustChange":false'
   android:
-    if: startsWith(inputs.tag || github.event.release.tag_name, 'arena-v')
+    if: startsWith(inputs.tag || github.event.release.tag_name, 'arena-v') && !inputs.internet_only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
