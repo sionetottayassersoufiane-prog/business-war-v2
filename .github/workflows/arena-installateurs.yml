@@ -12,7 +12,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
   SOURCE_TAG: ${{ inputs.source_tag }}
-  RELEASE_TAG: ${{ format('{0}-installation', inputs.source_tag) }}
+  RELEASE_TAG: ${{ format('installation-{0}', inputs.source_tag) }}
 jobs:
   controler:
     runs-on: ubuntu-24.04

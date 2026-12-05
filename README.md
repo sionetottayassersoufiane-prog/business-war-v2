@@ -4,12 +4,15 @@ Business War Arena est une simulation de gestion d’entreprise pour la classe. 
 
 ## Télécharger Arena 1.3.0
 
-- **Windows 64 bits** — [Télécharger l’application .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Windows.exe). Fermez Arena si une ancienne fenêtre est ouverte, puis double-cliquez sur le fichier.
-- **Mac** — [Apple Silicon](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Mac-Apple-Silicon.zip) ou [Intel](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Mac-Intel.zip). Choisissez selon **À propos de ce Mac**. Décompressez le ZIP, puis ouvrez **Business War.app**.
-- **Android** — [Télécharger l’application .apk](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/arena-v1.3.0/Business-War-Arena-1.3.0-Android.apk). Saisissez l’adresse du PC ou du Mac qui héberge Arena.
-- **Tous les fichiers** — [Ouvrir la publication Arena 1.3.0](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.3.0).
+- **Windows 64 bits.** Fermez l’ancienne fenêtre Arena, puis double-cliquez sur le nouveau fichier. [Télécharger le .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.3.0/Business-War-Arena-1.3.0-Windows.exe).
+- **macOS, Apple Silicon et Intel.** Ouvrez le fichier et glissez **Business War.app** dans **Applications**. Ouvrez ensuite Arena depuis ce dossier. [Télécharger le DMG universel](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.3.0/Business-War-Arena-1.3.0-Mac.dmg).
+- **Android.** Ouvrez le fichier téléchargé pour installer Arena, puis saisissez l’adresse de la classe. [Télécharger l’APK](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.3.0/Business-War-Arena-1.3.0-Android.apk).
+- **Ubuntu et Debian, x64.** Ouvrez le paquet avec votre gestionnaire d’applications, puis lancez **Business War Arena** depuis le menu. En terminal, utilisez `sudo apt install ./Business-War-Arena-1.3.0-Linux-amd64.deb`. [Télécharger le .deb](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.3.0/Business-War-Arena-1.3.0-Linux-amd64.deb).
+- **iPhone, iPad et Web.** Ouvrez l’adresse de votre classe dans le navigateur. Sur iPhone ou iPad, ajoutez Arena à l’écran d’accueil depuis Safari. [Guide Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
 
-[Voir le code source de l’édition Arena](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs).
+Le lanceur Windows est non signé et l’application Mac est distribuée sans notarisation Apple. Les contrôles Windows ou macOS peuvent afficher une alerte au premier lancement.
+
+[Voir la publication des installateurs](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/installation-arena-v1.3.0) · [Voir les sources et l’archive complète d’origine](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.3.0) · [Voir la branche source](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs).
 
 ### Premier accès et récupération
 
