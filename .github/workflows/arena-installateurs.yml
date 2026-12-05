@@ -1,0 +1,126 @@
+name: Préparer les installateurs directs Arena
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Version source Arena publiée
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  SOURCE_TAG: ${{ inputs.source_tag }}
+  RELEASE_TAG: ${{ format('{0}-installation', inputs.source_tag) }}
+jobs:
+  controler:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Vérifier la publication de référence et le brouillon
+        shell: bash
+        run: |
+          [[ "$SOURCE_TAG" =~ ^arena-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$SOURCE_TAG" --json isDraft --jq '.isDraft')" = false
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')" = true
+
+  mac-image:
+    needs: controler
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Construire l’image macOS pour les deux puces
+        shell: bash
+        run: |
+          version="${SOURCE_TAG#arena-v}"
+          work="$(mktemp -d)"
+          bash .github/scripts/arena-package-macos.sh "$version" "$work"
+          gh release upload "$RELEASE_TAG" "$work/Business-War-Arena-$version-Mac.dmg"
+
+  mac-test:
+    needs: mac-image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            node_arch: arm64
+          - runner: macos-15-intel
+            node_arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Monter le DMG, copier Arena et vérifier son démarrage
+        shell: bash
+        env:
+          NODE_ARCH: ${{ matrix.node_arch }}
+        run: |
+          version="${SOURCE_TAG#arena-v}"
+          work="$(mktemp -d)"
+          image="Business-War-Arena-$version-Mac.dmg"
+          gh release download "$RELEASE_TAG" --pattern "$image" --dir "$work"
+          mkdir "$work/mount" "$work/Applications"
+          hdiutil verify "$work/$image"
+          hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$work/$image"
+          trap 'hdiutil detach "$work/mount" >/dev/null' EXIT
+          test "$(readlink "$work/mount/Applications")" = /Applications
+          ditto "$work/mount/Business War.app" "$work/Applications/Business War.app"
+          contents="$work/Applications/Business War.app/Contents"
+          test -x "$contents/MacOS/BusinessWar"
+          resources="$contents/Resources"
+          test "$("$resources/runtime/node" -p process.arch)" = "$NODE_ARCH"
+          "$resources/runtime/cloudflared" --version
+          env -u GH_TOKEN bash .github/scripts/arena-desktop-check.sh "$resources/Lancer Business War.command" "$version"
+
+  linux:
+    needs: controler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Construire, installer et tester le paquet Debian
+        shell: bash
+        run: |
+          version="${SOURCE_TAG#arena-v}"
+          work="$(mktemp -d)"
+          package="$work/Business-War-Arena-$version-Linux-amd64.deb"
+          bash .github/scripts/arena-package-linux.sh "$version" "$work"
+          sudo apt-get install -y "$package"
+          test "$(dpkg-query -W -f='${Version}' business-war-arena)" = "$version"
+          /opt/business-war-arena/runtime/cloudflared --version
+          env -u GH_TOKEN bash .github/scripts/arena-desktop-check.sh /usr/bin/business-war-arena "$version"
+          gh release upload "$RELEASE_TAG" "$package"
+
+  fichiers-existants:
+    needs: controler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - name: Reporter les exécutables Windows et Android vérifiés
+        shell: bash
+        run: |
+          version="${SOURCE_TAG#arena-v}"
+          work="$(mktemp -d)"
+          for suffix in Windows.exe Android.apk; do
+            asset="Business-War-Arena-$version-$suffix"
+            gh release download "$SOURCE_TAG" --pattern "$asset" --dir "$work"
+            gh release upload "$RELEASE_TAG" "$work/$asset"
+          done
