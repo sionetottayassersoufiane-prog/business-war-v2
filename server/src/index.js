@@ -6,6 +6,7 @@ const { verifyToken } = require('./auth');
 const routes = require('./routes');
 const hub = require('./hub');
 const game = require('./game');
+const { defaultPort: defaultClassPort, instance } = require('./class-link');
 require('./setup').ensureOwner();
 
 const app = express();
@@ -13,7 +14,10 @@ app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 app.disable('x-powered-by');
 app.use(cors());
 app.use(express.json({ limit: '200kb' }));
-app.get('/health', (req, res) => res.json({ ok: true, now: Date.now() }));
+app.get('/health', (req, res) => {
+  res.set('Cache-Control', 'no-store').set('X-Arena-Instance', instance)
+    .json({ ok: true, now: Date.now() });
+});
 app.use('/api', routes);
 app.use('/api', require('./routes2'));
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -29,6 +33,20 @@ setInterval(() => {
 }, 1000);
 
 const desktop = process.env.BUSINESS_WAR_DESKTOP === '1';
+const classPort = Number(process.env.ARENA_CLASS_PORT ?? (desktop ? defaultClassPort : 0));
+if (Number.isInteger(classPort) && classPort > 0 && classPort <= 65535) {
+  // Funnel connects only to this loopback listener. Its requests cannot access local setup.
+  const publicServer = http.createServer((req, res) => {
+    req.arenaPublic = true;
+    app(req, res);
+  });
+  publicServer.on('error', error => console.error('Lien de classe indisponible :', error.code || error.message));
+  publicServer.once('listening', () => {
+    app.locals.classPort = classPort;
+    hub.attach(publicServer, verifyToken);
+  });
+  publicServer.listen(classPort, '127.0.0.1');
+}
 let port = Number(process.env.PORT || 3000);
 if (desktop) {
   process.stdin.resume();

@@ -86,7 +86,8 @@ class _LoginScreenState extends State<LoginScreen> {
       constraints: const BoxConstraints(maxWidth: 378),
       child: AutofillGroup(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text('Connexion', style: TextStyle(fontSize: 34, letterSpacing: -1.4, fontWeight: FontWeight.w800, color: scheme.onSurface)),
+          Text(s.studentLink ? 'Connexion étudiante' : 'Connexion',
+            style: TextStyle(fontSize: 34, letterSpacing: -1.4, fontWeight: FontWeight.w800, color: scheme.onSurface)),
           const SizedBox(height: 8),
           Text('Connecte-toi pour retrouver tes parties.', style: TextStyle(fontSize: 16, color: scheme.onSurfaceVariant)),
           const SizedBox(height: 30),
@@ -116,6 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
             icon: const Icon(Icons.school_outlined),
             label: const Text('Créer un profil étudiant'),
           ),
+          if (!s.studentLink) ...[
           const SizedBox(height: 18),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -157,6 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 12),
             ],
           ),
+          ],
         ]),
       ),
     );

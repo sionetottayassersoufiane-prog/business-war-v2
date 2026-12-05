@@ -19,12 +19,19 @@ class Session extends ChangeNotifier {
   Api get api => Api(baseUrl, token);
   String get role => (user?['role'] ?? '') as String;
   bool get mustChange => user?['mustChange'] == true;
+  bool get studentLink => kIsWeb && Uri.base.queryParameters['espace'] == 'etudiant';
 
   Future<void> init() async {
     final p = await SharedPreferences.getInstance();
-    baseUrl = p.getString('baseUrl') ?? baseUrl;
+    final savedUrl = p.getString('baseUrl');
+    if (!studentLink) baseUrl = savedUrl ?? baseUrl;
     dark = p.getBool('dark') ?? true;
     token = p.getString('token');
+    if (studentLink && savedUrl != null && savedUrl != baseUrl) {
+      token = null;
+      await p.remove('token');
+      await p.remove('baseUrl');
+    }
     if (kIsWeb && Uri.base.scheme == 'http' && const ['localhost', '127.0.0.1', '::1'].contains(Uri.base.host)) {
       try {
         final state = await Api(Uri.base.origin, null).get('/setup/first-access');
@@ -57,6 +64,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> setBaseUrl(String url) async {
+    if (studentLink) return;
     var u = url.trim();
     while (u.endsWith('/')) {
       u = u.substring(0, u.length - 1);

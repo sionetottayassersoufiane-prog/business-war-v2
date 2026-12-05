@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -188,15 +187,15 @@ class _ProfessorHomeState extends State<ProfessorHome> {
                                         label: const Text('Inviter des professeurs'),
                                         onPressed: _inviteProfessors,
                                       ),
-                                    if (s.user?['canShareInternet'] == true &&
+                                    if (s.user?['canInviteProfessors'] == true &&
                                         const ['localhost', '127.0.0.1', '::1'].contains(Uri.base.host))
                                       OutlinedButton.icon(
                                         style: OutlinedButton.styleFrom(foregroundColor: Colors.white,
                                           side: const BorderSide(color: Color(0xFF9CAFC7))),
                                         icon: const Icon(Icons.public),
-                                        label: const Text('Ouvrir un lien Internet'),
+                                        label: const Text('Lien de classe'),
                                         onPressed: () => showDialog<void>(context: context,
-                                          builder: (_) => _InternetShareDialog(api: s.api)),
+                                          builder: (_) => _ClassLinkDialog(api: s.api)),
                                       ),
                                   ]),
                                 ]),
@@ -244,16 +243,15 @@ class _ProfessorHomeState extends State<ProfessorHome> {
   }
 }
 
-class _InternetShareDialog extends StatefulWidget {
+class _ClassLinkDialog extends StatefulWidget {
   final Api api;
-  const _InternetShareDialog({required this.api});
+  const _ClassLinkDialog({required this.api});
 
   @override
-  State<_InternetShareDialog> createState() => _InternetShareDialogState();
+  State<_ClassLinkDialog> createState() => _ClassLinkDialogState();
 }
 
-class _InternetShareDialogState extends State<_InternetShareDialog> {
-  Timer? _timer;
+class _ClassLinkDialogState extends State<_ClassLinkDialog> {
   bool _busy = false;
   Map? _status;
   String? _error;
@@ -261,29 +259,23 @@ class _InternetShareDialogState extends State<_InternetShareDialog> {
   @override
   void initState() {
     super.initState();
-    _load(() => widget.api.get('/internet-share'));
-    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (_status?['running'] == true) _load(() => widget.api.get('/internet-share'));
-    });
+    _load();
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load(Future<dynamic> Function() request) async {
+  Future<void> _load() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final status = await request() as Map;
+      final status = await widget.api.get('/class-link') as Map;
       if (mounted) setState(() {
         _status = status;
         _error = status['error'] as String?;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() {
+        _status = null;
+        _error = error.toString();
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -292,30 +284,29 @@ class _InternetShareDialogState extends State<_InternetShareDialog> {
   @override
   Widget build(BuildContext context) {
     final url = _status?['url'] as String?;
-    final running = _status?['running'] == true;
+    final port = _status?['port'] as int?;
     return AlertDialog(
       title: const Text('Lien Internet de la classe'),
       content: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Partage ce lien pour que chacun puisse utiliser sa propre connexion Internet. '
-            'Laisse Arena ouvert sur cet ordinateur. Le lien change à chaque ouverture.'),
-          if (running && url == null) const Padding(
-            padding: EdgeInsets.only(top: 16), child: Text('Ouverture du lien…')),
+          const Text('Laisse Arena ouvert sur cet ordinateur. Les étudiants peuvent ouvrir le lien dans leur navigateur et se connecter à leur compte.'),
+          if (_busy) const Padding(padding: EdgeInsets.only(top: 16), child: Text('Vérification du lien…')),
           if (url != null) Padding(
             padding: const EdgeInsets.only(top: 16), child: SelectableText(url)),
           if (_error != null) Padding(
             padding: const EdgeInsets.only(top: 16), child: Text(_error!)),
+          if (url == null && port != null) Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: SelectableText('tailscale funnel --bg http://127.0.0.1:$port'),
+          ),
         ],
       )),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer la fenêtre')),
-        if (running) TextButton(onPressed: _busy ? null : () => _load(() => widget.api.delete('/internet-share')),
-          child: const Text('Couper l’accès Internet')),
-        if (!running) FilledButton(onPressed: _busy ? null : () => _load(() => widget.api.post('/internet-share')),
-          child: const Text('Activer le lien')),
-        if (url != null) FilledButton(onPressed: () async {
+        TextButton(onPressed: _busy ? null : _load, child: const Text('Vérifier le lien')),
+        if (url != null) FilledButton(onPressed: _busy ? null : () async {
           try {
             await Clipboard.setData(ClipboardData(text: url));
             if (context.mounted) toast(context, 'Lien copié');

@@ -11,6 +11,7 @@ const reports = require('./reports');
 const extras = require('./extras');
 const { primaryProfessor, removeOwnerPasswordFile } = require('./setup');
 const share = require('./share');
+const { getClassLink } = require('./class-link');
 
 const r = express.Router();
 const now = () => Date.now();
@@ -48,11 +49,18 @@ const wrap = (fn) => async (req, res) => {
 };
 
 function localSetup(req) {
-  if (process.env.BUSINESS_WAR_HOSTED === '1' || process.env.TRUST_PROXY === '1') return false;
+  if (req.arenaPublic || process.env.BUSINESS_WAR_HOSTED === '1' || process.env.TRUST_PROXY === '1') return false;
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return false;
   if (req.get('forwarded') || req.get('x-forwarded-for') || req.get('x-forwarded-host')) return false;
   return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(req.get('host') || '');
 }
+
+r.get('/class-link', auth(['professor']), wrap(async (req, res) => {
+  if (!isPrimaryProfessor(req.user) || !localSetup(req)) {
+    return res.status(403).json({ error: 'Ouvre Arena sur l’ordinateur qui héberge la classe.' });
+  }
+  res.set('Cache-Control', 'no-store').json(await getClassLink(req.app.locals.classPort));
+}));
 
 r.route('/internet-share').all(auth(['professor']), wrap((req, res) => {
   if (!isPrimaryProfessor(req.user) || !localSetup(req) ||

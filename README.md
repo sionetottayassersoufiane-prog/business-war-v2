@@ -1,14 +1,14 @@
-# Business War Arena 1.3.0
+# Business War Arena 1.4.0
 
 Business War Arena est une simulation de gestion d’entreprise. Les équipes dirigent des entreprises concurrentes, prennent leurs décisions et comparent leurs résultats année après année. Projet de SIONE Totta Yasser Soufiane, étudiant en cycle ingénieur Informatique, Intelligence Artificielle et Applications à 2iE.
 
 ## Ouvrir l’application
 
-- **Windows 64 bits.** Ferme l’ancienne fenêtre Arena, puis lance `Business-War-Arena-1.3.0-Windows.exe`. Garde la fenêtre ouverte pendant les parties. Elle indique aussi l’adresse pour le réseau local.
-- **Mac.** Dans **À propos de ce Mac**, regarde si ton ordinateur indique une puce **Apple** ou un processeur **Intel**. Télécharge le ZIP correspondant, décompresse-le et ouvre **Business War.app**. Le moteur Node.js est inclus. Laisse la fenêtre Terminal ouverte pendant les parties. Pour une alerte de macOS, consulte les [indications d’Apple](https://support.apple.com/fr-fr/102445).
-- **Android.** Ouvre `Business-War-Arena-1.3.0-Android.apk`, puis saisis le lien de la classe. Tu peux aussi ouvrir sa page directement dans Chrome. Les données de l’ancienne édition Android autonome restent dans cette édition.
+- **Windows 64 bits.** Ferme l’ancienne fenêtre Arena, puis lance `Business-War-Arena-1.4.0-Windows.exe`. Garde la fenêtre ouverte pendant les parties. Elle indique aussi l’adresse pour le réseau local.
+- **Mac.** Ouvre le DMG universel, glisse **Business War.app** dans **Applications**, puis lance Arena depuis ce dossier. Laisse la fenêtre Terminal ouverte pendant les parties. [Indications d’Apple](https://support.apple.com/fr-fr/102445).
+- **Android.** Ouvre le lien reçu dans Chrome, ou installe l’APK et saisis le lien dans Arena.
 - **iPhone.** Ouvre le lien de la classe dans **Safari**. Choisis **Partager**, **Sur l’écran d’accueil**, puis **Ajouter**. Active **Ouvrir comme app web** si l’option apparaît. [Guide Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
-- **Linux et autres navigateurs.** Ouvre l’adresse du serveur Arena dans ton navigateur.
+- **Ubuntu et Debian 64 bits.** Installe le paquet DEB, puis ouvre **Business War Arena** depuis le menu. L’adresse de classe fonctionne dans un navigateur.
 
 ## Choisir ou récupérer le mot de passe
 
@@ -31,11 +31,21 @@ Si le compte a déjà été configuré sous Windows, clique sur **Mot de passe p
 
 ## Rejoindre avec sa propre connexion Internet
 
-1. Sur le PC ou le Mac qui héberge Arena, le professeur responsable ouvre **Mes parties → Ouvrir un lien Internet → Activer le lien**.
-2. Il partage le lien HTTPS qui s’affiche. Chacun l’ouvre depuis son propre ordinateur ou téléphone, en Wi-Fi ou sur ses données mobiles, puis utilise son propre compte.
-3. Le serveur doit rester allumé et connecté. **Couper l’accès Internet** ferme le lien. À la prochaine ouverture du partage, Arena génère une nouvelle adresse. Si le lien change, ouvre la nouvelle adresse et reconnecte-toi.
+Sur l’ordinateur qui héberge la classe, ouvre Arena et configure le compte professeur au premier démarrage. Installe Tailscale et connecte le compte du responsable de l’ordinateur. Pour un usage personnel non commercial, le forfait Personnel permet d’utiliser Funnel sans frais dans les limites de ce forfait. [Installer Tailscale](https://tailscale.com/download) · [Offres Tailscale](https://tailscale.com/pricing).
 
-Le lien temporaire utilise gratuitement Cloudflare Quick Tunnels. Il est public et la connexion aux comptes protège l’accès aux parties. [Fonctionnement de Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+Active le partage HTTPS pour le port de classe ouvert par Arena. Sous Windows, lance la commande suivante dans PowerShell.
+
+```powershell
+& "$env:ProgramFiles\Tailscale\tailscale.exe" funnel --bg http://127.0.0.1:39172
+```
+
+Sur Linux et sur un Mac équipé d’une version de Tailscale compatible avec Funnel, utilise `tailscale funnel --bg http://127.0.0.1:39172`. Au premier usage, suis la demande de confirmation de Tailscale. Si Tailscale sert déjà un autre site sur le port HTTPS choisi, vérifie sa configuration avant de l’utiliser pour la classe. [Configuration officielle de Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel).
+
+Dans Arena, ouvre **Mes parties → Lien de classe → Vérifier le lien**. Arena affiche le lien de connexion étudiante une fois que l’adresse HTTPS répond avec la même instance de serveur. **Copier le lien** permet de le transmettre aux étudiants. Pour inviter un autre professeur, transmettez l’adresse de base sans `?espace=etudiant` et son code d’invitation.
+
+Les étudiants ouvrent directement le lien, puis saisissent leur identifiant et leur mot de passe Arena. Le PC ou le Mac, Arena et Tailscale doivent rester allumés et connectés. Le même lien fonctionne après un redémarrage d’Arena tant que l’adresse Tailscale de l’ordinateur reste la même. Sur Windows, le mode **Run unattended** permet à Tailscale de rester connecté après la fermeture de session. [Mode serveur de Tailscale](https://tailscale.com/docs/how-to/run-unattended).
+
+Pour fermer ce partage, utilise la commande Funnel correspondante avec `off`. Pour vérifier que le réseau extérieur atteint effectivement la classe, ouvre le lien sur un appareil utilisant ses données mobiles et connecte-toi avec un compte étudiant de test.
 
 ## Serveur commun et sauvegarde
 
@@ -48,7 +58,7 @@ Les comptes et les parties sont stockés dans le dossier de données du serveur.
 Le dossier `app` contient le projet Flutter. Le dossier `server` contient le serveur Node.js et l’interface Web compilée.
 
 1. Installe Node.js 24 ou ultérieur. Dans `server`, lance `npm ci`, puis `npm start`.
-2. Ouvre `http://localhost:3000` depuis la machine qui exécute le serveur et choisis le mot de passe. Utilise `server/test/smoke.js` et `server/test/first-access.js` sur des bases de test isolées. Ces tests créent des comptes, changent les mots de passe et créent des parties.
+2. Ouvre `http://localhost:3000` depuis la machine qui exécute le serveur et choisis le mot de passe. Pour utiliser Funnel en mode source, définis `ARENA_CLASS_PORT=39172` avant de lancer Node. Le port de classe écoute uniquement sur l’ordinateur hôte et les opérations de premier accès restent sur le port d’administration. Utilise `server/test/smoke.js`, `server/test/first-access.js` et `server/test/class-link.js` sur des bases de test isolées.
 3. Sous Windows, avec Flutter dans le chemin des commandes, lance `reconstruire-web.ps1` pour mettre à jour les fichiers Web dans `server/public`. Le dossier `windows` contient le code du lanceur. Les scripts de conditionnement réutilisent les moteurs de la distribution Arena d’origine. Pour l’option `--share-runtime`, récupère les fichiers `cloudflared-windows-amd64.exe`, `cloudflared-darwin-amd64.tgz`, `cloudflared-darwin-arm64.tgz` et la licence `LICENSE-cloudflared.txt`. Vérifie les empreintes du fournisseur avant de les intégrer. [Cloudflared 2026.12.0](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0).
 
 Pour exposer un serveur existant sur Internet, configure `BUSINESS_WAR_HOSTED=1`, un mot de passe initial de 12 caractères ou plus dans `PROFESSOR_PASSWORD`, un volume persistant et un proxy HTTPS compatible WebSocket. Active `TRUST_PROXY=1` uniquement avec un proxy de confiance directement devant Node.js. Le PDF simple, Word et la source LaTeX sont intégrés. Le PDF produit par pdfLaTeX requiert l’installation locale de ce programme sur le serveur.
