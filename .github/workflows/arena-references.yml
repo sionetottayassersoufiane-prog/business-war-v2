@@ -1,0 +1,61 @@
+name: Reconditionner les applications Arena
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Brouillon de la nouvelle version Arena
+        required: true
+        type: string
+      reference_tag:
+        description: Version Arena contenant les moteurs déjà vérifiés
+        required: true
+        type: string
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  SOURCE_TAG: ${{ inputs.source_tag }}
+  REFERENCE_TAG: ${{ inputs.reference_tag }}
+jobs:
+  conditionner:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Résoudre le commit Arena
+        id: sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:SOURCE_TAG -notmatch '^arena-v[0-9]+\.[0-9]+\.[0-9]+$' -or
+              $env:REFERENCE_TAG -notmatch '^arena-v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Version invalide" }
+          $draft = gh release view $env:SOURCE_TAG --json targetCommitish,isDraft | ConvertFrom-Json
+          if ($LASTEXITCODE -or -not $draft.isDraft -or $draft.targetCommitish -notmatch '^[0-9a-f]{40}$') { throw "Brouillon de sources invalide" }
+          "commit=$($draft.targetCommitish)" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ steps.sources.outputs.commit }}
+          persist-credentials: false
+      - name: Mettre à jour le jeu dans les paquets de référence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $prior = $env:REFERENCE_TAG.Substring(7)
+          $version = $env:SOURCE_TAG.Substring(7)
+          $stage = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "arena-$version")).FullName
+          foreach ($part in @('Windows.exe','Mac-Apple-Silicon.zip','Mac-Intel.zip')) {
+            $before = "Business-War-Arena-$prior-$part"
+            $after = Join-Path $stage "Business-War-Arena-$version-$part"
+            gh release download $env:REFERENCE_TAG --pattern $before --dir $stage
+            if ($LASTEXITCODE) { throw "Référence manquante $before" }
+            $platform = if ($part -eq 'Windows.exe') { 'windows' } else { 'mac' }
+            python package_arena.py $platform $after --reference (Join-Path $stage $before)
+            if ($LASTEXITCODE) { throw "Compilation impossible $part" }
+            if ($platform -eq 'windows') {
+              $verify = [IO.Directory]::CreateDirectory((Join-Path $stage 'validation')).FullName
+              $process = Start-Process -FilePath $after -WindowStyle Hidden -ArgumentList @('--verify', ('"'+$verify+'"')) -PassThru -Wait
+              if ($process.ExitCode) { throw "Le lanceur Windows ne passe pas le contrôle" }
+            }
+            gh release upload $env:SOURCE_TAG $after
+            if ($LASTEXITCODE) { throw "Transfert du paquet en échec $part" }
+          }
