@@ -2,17 +2,17 @@
 
 Business War Arena est une simulation de gestion d’entreprise pour la classe. Les équipes dirigent des entreprises concurrentes. Plusieurs professeurs se connectent au même serveur et gèrent chacun leurs parties.
 
-## Télécharger Arena 1.4.0
+## Télécharger Arena 1.5.0
 
-- **Windows 64 bits.** Fermez l’ancienne fenêtre Arena, puis double-cliquez sur le nouveau fichier. [Télécharger le .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.4.0/Business-War-Arena-1.4.0-Windows.exe).
-- **macOS, Apple Silicon et Intel.** Ouvrez le fichier et glissez **Business War.app** dans **Applications**. Ouvrez ensuite Arena depuis ce dossier. [Télécharger le DMG universel](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.4.0/Business-War-Arena-1.4.0-Mac.dmg).
-- **Android.** Ouvrez le fichier téléchargé pour installer Arena, puis collez le lien de classe envoyé par votre professeur. [Télécharger l’APK](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.4.0/Business-War-Arena-1.4.0-Android.apk).
-- **Ubuntu et Debian, x64.** Ouvrez le paquet avec votre gestionnaire d’applications, puis lancez **Business War Arena** depuis le menu. En terminal, utilisez `sudo apt install ./Business-War-Arena-1.4.0-Linux-amd64.deb`. [Télécharger le .deb](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.4.0/Business-War-Arena-1.4.0-Linux-amd64.deb).
+- **Windows 64 bits.** Fermez l’ancienne fenêtre Arena, puis double-cliquez sur le nouveau fichier. [Télécharger le .exe](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.5.0/Business-War-Arena-1.5.0-Windows.exe).
+- **macOS, Apple Silicon et Intel.** Ouvrez le fichier et glissez **Business War.app** dans **Applications**. Ouvrez ensuite Arena depuis ce dossier. [Télécharger le DMG universel](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.5.0/Business-War-Arena-1.5.0-Mac.dmg).
+- **Android.** Ouvrez le fichier téléchargé pour installer Arena, puis collez le lien de classe envoyé par votre professeur. [Télécharger l’APK](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.5.0/Business-War-Arena-1.5.0-Android.apk).
+- **Ubuntu et Debian, x64.** Ouvrez le paquet avec votre gestionnaire d’applications, puis lancez **Business War Arena** depuis le menu. En terminal, utilisez `sudo apt install ./Business-War-Arena-1.5.0-Linux-amd64.deb`. [Télécharger le .deb](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/download/installation-arena-v1.5.0/Business-War-Arena-1.5.0-Linux-amd64.deb).
 - **iPhone, iPad et Web.** Ouvrez l’adresse de votre classe dans le navigateur. Sur iPhone ou iPad, ajoutez Arena à l’écran d’accueil depuis Safari. [Guide Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
 
 Le lanceur Windows est non signé et l’application Mac est distribuée sans notarisation Apple. Les contrôles Windows ou macOS peuvent afficher une alerte au premier lancement.
 
-[Voir la publication des installateurs](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/installation-arena-v1.4.0) · [Voir l’archive d’origine](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.3.0) · [Voir les sources d’Arena](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs).
+[Voir la publication des installateurs](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/installation-arena-v1.5.0) · [Voir l’archive d’origine](https://github.com/sionetottayassersoufiane-prog/business-war-v2/releases/tag/arena-v1.3.0) · [Voir les sources d’Arena](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs).
 
 ### Premier accès et récupération
 
@@ -32,7 +32,12 @@ Ouvrez le lien HTTPS de la classe depuis votre propre Wi-Fi ou vos données mobi
 
 ## Jouer depuis des connexions Internet différentes
 
-L’ordinateur du professeur héberge Arena et reste allumé. Le responsable active **Tailscale Funnel** une fois sur cette machine, puis ouvre **Mes parties → Lien de classe → Vérifier le lien**. Arena vérifie que le lien HTTPS mène à sa propre instance. Les étudiants ouvrent le lien partagé et utilisent leurs identifiants Arena depuis leur navigateur. [Guide de configuration](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs#rejoindre-avec-sa-propre-connexion-internet).
+L’ordinateur du professeur héberge Arena et reste allumé et connecté. Sur cette machine, installez Tailscale et connectez-vous à votre compte. Dans Arena, ouvrez **Mes parties → Lien de classe → Activer le lien HTTPS**. Autorisez le partage si Tailscale le demande, puis cliquez sur **Vérifier le lien**. Arena propose **Copier le lien** une fois l’adresse HTTPS vérifiée. Testez le lien depuis un téléphone en données mobiles avant de l’envoyer à la classe. Les étudiants ouvrent le lien dans leur navigateur et utilisent leurs identifiants Arena. [Guide de configuration](https://github.com/sionetottayassersoufiane-prog/business-war-v2/tree/arena-multi-professeurs#rejoindre-avec-sa-propre-connexion-internet).
+
+## Gérer une partie
+
+- Ouvrez **Entreprises → [entreprise] → Identifiant et code PDG** pour consulter l’identifiant, le code de la partie et le code provisoire encore actif. Pour un ancien compte PDG dont le code a expiré ou a été changé, le professeur peut générer un nouveau code provisoire. Un étudiant qui utilise son profil personnel conserve son mot de passe.
+- Dans **Mes parties**, ouvrez le menu **⋮** de la partie, cliquez sur **Supprimer la partie**, puis confirmez. La suppression est définitive et les étudiants gardent leur profil Arena.
 
 **Fondateur**
 
