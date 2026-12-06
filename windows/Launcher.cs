@@ -6,8 +6,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -19,9 +17,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Simulation de gestion pour la classe")]
 [assembly: AssemblyProduct("Business War Arena")]
 [assembly: AssemblyCompany("SIONE TOTTA YASSER SOUFIANE")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
-[assembly: AssemblyInformationalVersion("1.4.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyInformationalVersion("1.5.0")]
 
 internal static class Program
 {
@@ -269,10 +267,8 @@ internal sealed class LauncherWindow : Form
     private readonly string sessionFile;
     private readonly Label status;
     private readonly TextBox address;
-    private readonly TextBox classroom;
     private readonly Button openButton;
     private readonly Button recover;
-    private readonly Button copyAddress;
     private readonly Button help;
     private LocalServer server;
     private string installed;
@@ -308,9 +304,7 @@ internal sealed class LauncherWindow : Form
         content.Controls.Add(Label("Sur cet ordinateur"));
         openButton = Button("Ouvrir l’application", delegate { OpenBrowser(address.Text); });
         address = AddAddress(content, openButton, "Adresse sur cet ordinateur");
-        content.Controls.Add(Label("Pour les élèves sur le même réseau"));
-        copyAddress = Button("Copier l’adresse", delegate { Copy(classroom.Text); });
-        classroom = AddAddress(content, copyAddress, "Adresse à remettre aux élèves");
+        content.Controls.Add(Label("Pour les étudiants, copie le lien HTTPS dans Mes parties → Lien de classe.", 485));
         content.Controls.Add(Label("Premier accès"));
         content.Controls.Add(Label("Identifiant initial : professeur"));
         content.Controls.Add(Label("Choisis ton mot de passe dans l’application.", 485));
@@ -382,11 +376,8 @@ internal sealed class LauncherWindow : Form
             if (IsDisposed) return;
             File.WriteAllText(sessionFile, port.ToString());
             address.Text = Program.LocalUrl(port);
-            var lan = ClassroomAddress();
-            classroom.Text = lan == null ? "Réseau local indisponible" : "http://" + lan + ":" + port + "/";
             status.Text = "Business War est prêt. Garde cette fenêtre ouverte pendant la partie.";
             openButton.Enabled = true;
-            copyAddress.Enabled = lan != null;
             recover.Enabled = true;
             OpenBrowser(address.Text);
         }
@@ -402,7 +393,6 @@ internal sealed class LauncherWindow : Form
         if (IsDisposed || !openButton.Enabled) return;
         DeleteSession();
         openButton.Enabled = false;
-        copyAddress.Enabled = false;
         recover.Enabled = false;
         status.Text = "Le serveur s’est arrêté. Ferme cette fenêtre, puis relance Business War.";
     }
@@ -412,23 +402,6 @@ internal sealed class LauncherWindow : Form
         try { File.Delete(sessionFile); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-    }
-
-    private static IPAddress ClassroomAddress()
-    {
-        try
-        {
-            return NetworkInterface.GetAllNetworkInterfaces()
-                .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up &&
-                    (adapter.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ||
-                    adapter.NetworkInterfaceType == NetworkInterfaceType.Ethernet))
-                .OrderByDescending(adapter => adapter.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
-                .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
-                .Select(entry => entry.Address)
-                .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork &&
-                    !IPAddress.IsLoopback(ip) && !ip.ToString().StartsWith("169.254.", StringComparison.Ordinal));
-        }
-        catch (NetworkInformationException) { return null; }
     }
 
     private async Task RecoverProfessor()
@@ -451,19 +424,6 @@ internal sealed class LauncherWindow : Form
             if (!IsDisposed) status.Text = "Impossible de récupérer le compte. Relance l’application et réessaie.";
         }
         finally { if (!IsDisposed) recover.Enabled = openButton.Enabled; }
-    }
-
-    private void Copy(string text)
-    {
-        try
-        {
-            Clipboard.SetText(text);
-            status.Text = "Copié. Garde cette fenêtre ouverte pendant la partie.";
-        }
-        catch (System.Runtime.InteropServices.ExternalException)
-        {
-            status.Text = "Le presse-papiers est occupé. Réessaie dans un instant.";
-        }
     }
 
     private void OpenBrowser(string url)

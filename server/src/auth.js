@@ -13,6 +13,8 @@ function loadSecret() {
   return s;
 }
 const SECRET = loadSecret();
+const temporaryCode = (nonce) => crypto.createHmac('sha256', SECRET)
+  .update('arena-company-access:' + nonce).digest('base64url').slice(0, 15);
 
 const sign = (u) => jwt.sign({ id: u.id, tv: u.tv }, SECRET, { expiresIn: '30d' });
 const signTeam = (student, account) => jwt.sign(
@@ -82,4 +84,4 @@ function verifyShort(token) {
   }
 }
 
-module.exports = { sign, signTeam, verifyToken, auth, limiter, signShort, verifyShort };
+module.exports = { sign, signTeam, verifyToken, auth, limiter, signShort, verifyShort, temporaryCode };

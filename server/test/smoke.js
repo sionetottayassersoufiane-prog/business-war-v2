@@ -100,6 +100,12 @@ function check(label, cond, extra) {
   check('chacun est protégé contre la lecture et les changements de l’autre', crossView.status === 404 && crossStart.status === 404, [crossView.status, crossStart.status]);
   const join = await api('GET', '/join/' + created.data.code);
   check('code de partie reconnu', join.status === 200 && join.data.name === 'Partie test', join);
+  const accessPdg = `/games/${gid}/companies/${cred[0].companyId}/access`;
+  const initialPdg = await api('GET', accessPdg, null, pt);
+  const deniedPdg = await api('GET', accessPdg, null, invitedToken);
+  check('le professeur retrouve le code provisoire de son PDG', initialPdg.status === 200 &&
+    initialPdg.data.password === cred[0].password && initialPdg.data.username === cred[0].username &&
+    initialPdg.data.gameCode === created.data.code && deniedPdg.status === 404);
 
   const learner = { username: 'etudiante.test', name: 'Étudiante Arena', password: 'Arena-Etudiante-2026', role: 'professor' };
   const learnerSignup = await api('POST', '/auth/register-student', learner);
@@ -150,6 +156,7 @@ function check(label, cond, extra) {
   check('PDG doit changer son mot de passe temporaire', l0.status === 200 && l0.data.user.mustChange, l0);
   const c0 = await api('POST', '/auth/change-password', { oldPassword: cred[0].password, newPassword: 'PdgSecret2026' }, l0.data.token);
   const t0 = c0.data.token;
+  check('le mot de passe choisi par le PDG reste privé', (await api('GET', accessPdg, null, pt)).data.password === null);
   const lg = async (i) => {
     const l = await api('POST', '/auth/login', { username: cred[i].username, password: cred[i].password });
     const c = await api('POST', '/auth/change-password', { oldPassword: cred[i].password, newPassword: 'PdgSecret2026' }, l.data.token);
@@ -323,6 +330,22 @@ function check(label, cond, extra) {
   const reset = await api('POST', `/games/${gid}/companies/${cred[0].companyId}/reset-password`, {}, pt);
   const oldPdg = await api('GET', '/company', null, t0);
   check('réinitialisation du PDG : ancienne session invalidée', reset.status === 200 && oldPdg.status === 401, oldPdg);
+  const newPdg = await api('GET', accessPdg, null, pt);
+  check('un code renouvelé se retrouve dans les accès', newPdg.data.password === reset.data.password &&
+    newPdg.data.password !== cred[0].password && newPdg.data.username === cred[0].username);
+  const personalPdg = await api('GET', `/games/${secondGame.data.gameId}/companies/${invitationB.companyId}/access`, null, invitedToken);
+  check('le compte personnel du PDG affiche son identifiant sans son mot de passe',
+    personalPdg.status === 200 && personalPdg.data.personal && personalPdg.data.username === learner.username && personalPdg.data.password === null);
+  check('un autre professeur ne peut pas supprimer une partie', (await api('DELETE', `/games/${gid}`, null, invitedToken)).status === 404);
+  check('le professeur peut supprimer sa partie terminée', (await api('DELETE', `/games/${gid}`, null, pt)).status === 200);
+  check('la partie, son code et ses sessions sont retirés',
+    (await api('GET', `/games/${gid}`, null, pt)).status === 404 &&
+    (await api('GET', '/join/' + created.data.code)).status === 404 &&
+    (await api('GET', '/company', null, memberScope.data.token)).status === 401);
+  const preservedGames = await api('GET', '/student/games', null, learnerToken);
+  check('le profil étudiant et les autres parties sont conservés',
+    preservedGames.status === 200 && preservedGames.data.games.length === 1 &&
+    preservedGames.data.games[0].id === secondGame.data.gameId, preservedGames);
 
   console.log(failures === 0 ? '\nTous les tests passent.' : `\n${failures} test(s) en échec.`);
   process.exit(failures === 0 ? 0 : 1);

@@ -1,10 +1,10 @@
-# Business War Arena 1.4.0
+# Business War Arena 1.5.0
 
 Business War Arena est une simulation de gestion d’entreprise. Les équipes dirigent des entreprises concurrentes, prennent leurs décisions et comparent leurs résultats année après année. Projet de SIONE Totta Yasser Soufiane, étudiant en cycle ingénieur Informatique, Intelligence Artificielle et Applications à 2iE.
 
 ## Ouvrir l’application
 
-- **Windows 64 bits.** Ferme l’ancienne fenêtre Arena, puis lance `Business-War-Arena-1.4.0-Windows.exe`. Garde la fenêtre ouverte pendant les parties. Elle indique aussi l’adresse pour le réseau local.
+- **Windows 64 bits.** Ferme l’ancienne fenêtre Arena, puis lance `Business-War-Arena-1.5.0-Windows.exe`. Garde la fenêtre ouverte pendant les parties.
 - **Mac.** Ouvre le DMG universel, glisse **Business War.app** dans **Applications**, puis lance Arena depuis ce dossier. Laisse la fenêtre Terminal ouverte pendant les parties. [Indications d’Apple](https://support.apple.com/fr-fr/102445).
 - **Android.** Ouvre le lien reçu dans Chrome, ou installe l’APK et saisis le lien dans Arena.
 - **iPhone.** Ouvre le lien de la classe dans **Safari**. Choisis **Partager**, **Sur l’écran d’accueil**, puis **Ajouter**. Active **Ouvrir comme app web** si l’option apparaît. [Guide Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios).
@@ -33,21 +33,19 @@ Si le compte a déjà été configuré sous Windows, clique sur **Mot de passe p
 
 Sur l’ordinateur qui héberge la classe, ouvre Arena et configure le compte professeur au premier démarrage. Installe Tailscale et connecte le compte du responsable de l’ordinateur. Pour un usage personnel non commercial, le forfait Personnel permet d’utiliser Funnel sans frais dans les limites de ce forfait. [Installer Tailscale](https://tailscale.com/download) · [Offres Tailscale](https://tailscale.com/pricing).
 
-Active le partage HTTPS pour le port de classe ouvert par Arena. Sous Windows, lance la commande suivante dans PowerShell.
-
-```powershell
-& "$env:ProgramFiles\Tailscale\tailscale.exe" funnel --bg http://127.0.0.1:39172
-```
-
-Sur Linux et sur un Mac équipé d’une version de Tailscale compatible avec Funnel, utilise `tailscale funnel --bg http://127.0.0.1:39172`. Au premier usage, suis la demande de confirmation de Tailscale. Si Tailscale sert déjà un autre site sur le port HTTPS choisi, vérifie sa configuration avant de l’utiliser pour la classe. [Configuration officielle de Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel).
-
-Dans Arena, ouvre **Mes parties → Lien de classe → Vérifier le lien**. Arena affiche le lien de connexion étudiante une fois que l’adresse HTTPS répond avec la même instance de serveur. **Copier le lien** permet de le transmettre aux étudiants. Pour inviter un autre professeur, transmettez l’adresse de base sans `?espace=etudiant` et son code d’invitation.
+1. Depuis l’ordinateur du professeur, ouvre **Mes parties → Lien de classe → Activer le lien HTTPS**. Si Tailscale demande une autorisation, ouvre la page d’autorisation affichée, puis relance l’activation.
+2. Clique sur **Vérifier le lien**. Arena teste le serveur à travers l’adresse DNS publique en HTTPS. La mise en service DNS peut prendre quelques minutes. [Configuration officielle de Funnel](https://tailscale.com/docs/features/tailscale-funnel).
+3. Lorsque **Copier le lien** apparaît, transmets cette adresse HTTPS aux étudiants. Pour inviter un autre professeur, partage l’adresse de base du site et son code d’invitation.
 
 Les étudiants ouvrent directement le lien, puis saisissent leur identifiant et leur mot de passe Arena. Le PC ou le Mac, Arena et Tailscale doivent rester allumés et connectés. Le même lien fonctionne après un redémarrage d’Arena tant que l’adresse Tailscale de l’ordinateur reste la même. Sur Windows, le mode **Run unattended** permet à Tailscale de rester connecté après la fermeture de session. [Mode serveur de Tailscale](https://tailscale.com/docs/how-to/run-unattended).
 
 Pour fermer ce partage, utilise la commande Funnel correspondante avec `off`. Pour vérifier que le réseau extérieur atteint effectivement la classe, ouvre le lien sur un appareil utilisant ses données mobiles et connecte-toi avec un compte étudiant de test.
 
 ## Serveur commun et sauvegarde
+
+Dans **Mes parties**, chaque professeur peut ouvrir le menu d’une de ses parties et choisir **Supprimer la partie**. Confirme pour retirer définitivement la partie, ses résultats et ses accès d’équipe. Les profils personnels restent disponibles.
+
+Dans une partie, ouvre **Entreprises**, choisis une entreprise, puis sélectionne **Identifiant et code PDG**. Les codes provisoires émis par Arena 1.5.0 restent consultables jusqu’au choix d’un mot de passe. Pour un code antérieur ou oublié, **Générer un nouveau code** remplace l’ancien. Un PDG associé à son profil étudiant se connecte avec ses identifiants personnels.
 
 Le serveur peut fonctionner gratuitement sur un ordinateur de l’établissement. Les comptes et les parties sont partagés entre les participants qui rejoignent le même serveur. Sur le réseau local, l’adresse affichée par le lanceur suffit.
 

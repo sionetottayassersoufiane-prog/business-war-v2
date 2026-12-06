@@ -188,9 +188,10 @@ class _CountdownState extends State<Countdown> {
 }
 
 Future<void> showCredentials(BuildContext context, List<Map<String, dynamic>> creds,
-    {String title = 'Identifiants (affichés une seule fois)'}) {
+    {String title = 'Identifiants et codes provisoires'}) {
   final text = creds
-      .map((c) => '${c['company']}\nIdentifiant : ${c['username']}\nMot de passe : ${c['password']}')
+      .map((c) => '${c['company']}\nIdentifiant : ${c['username']}\nCode provisoire : ${c['password']}'
+        '${c['gameCode'] == null ? '' : '\nCode de la partie : ${c['gameCode']}'}')
       .join('\n\n');
   return showDialog<void>(
     context: context,
@@ -200,9 +201,13 @@ Future<void> showCredentials(BuildContext context, List<Map<String, dynamic>> cr
       content: SizedBox(width: 420, child: SingleChildScrollView(child: SelectableText(text))),
       actions: [
         TextButton(
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: text));
-            toast(ctx, 'Copié');
+          onPressed: () async {
+            try {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (ctx.mounted) toast(ctx, 'Copié');
+            } catch (_) {
+              if (ctx.mounted) toast(ctx, 'Sélectionne le texte affiché pour le copier.');
+            }
           },
           child: const Text('Copier'),
         ),

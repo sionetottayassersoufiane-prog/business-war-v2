@@ -132,6 +132,7 @@ function addCol(table, col, def) {
   ['users', 'must_change', 'INTEGER DEFAULT 0'],
   ['users', 'suspended', 'INTEGER DEFAULT 0'],
   ['users', 'observer', 'INTEGER DEFAULT 0'],
+  ['users', 'temporary_nonce', 'TEXT'],
   ['games', 'level', "TEXT DEFAULT 'complet'"],
   ['games', 'code', 'TEXT'],
   ['games', 'help', 'INTEGER DEFAULT 0'],

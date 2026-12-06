@@ -1,5 +1,4 @@
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
@@ -61,11 +60,7 @@ function launch() {
   server.once('listening', () => {
     const port = server.address().port;
     fs.appendFileSync(sessionFile, ` ${port}`);
-    const addresses = Object.values(os.networkInterfaces()).flat().filter((entry) =>
-      entry.family === 'IPv4' && !entry.internal && !entry.address.startsWith('169.254.'));
-    for (const address of new Set(addresses.map((entry) => entry.address))) {
-      console.log(`Adresse pour les élèves sur le même réseau : http://${address}:${port}/`);
-    }
+    console.log('Pour les étudiants, copie le lien HTTPS dans Mes parties → Lien de classe.');
     console.log(`Guide de présentation : http://localhost:${port}/guide.html`);
     console.log('Garde cette fenêtre ouverte pendant la partie. Pour quitter, appuie sur Ctrl+C.\n');
     if (process.stdin.isTTY) enableRecovery(port, recoveryKey);

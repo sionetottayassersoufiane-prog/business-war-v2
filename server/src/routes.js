@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const db = require('./db');
-const { sign, signTeam, auth, limiter, signShort, verifyShort } = require('./auth');
+const { sign, signTeam, auth, limiter, signShort, verifyShort, temporaryCode } = require('./auth');
 const { randomPassword, slug, clamp, num } = require('./util');
 const game = require('./game');
 const hub = require('./hub');
@@ -55,11 +55,13 @@ function localSetup(req) {
   return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(req.get('host') || '');
 }
 
-r.get('/class-link', auth(['professor']), wrap(async (req, res) => {
-  if (!isPrimaryProfessor(req.user) || !localSetup(req)) {
+r.route('/class-link').all(auth(['professor']), wrap(async (req, res) => {
+  if (!isPrimaryProfessor(req.user) || !localSetup(req) ||
+      (req.method !== 'GET' && req.get('origin') !== 'http://' + req.get('host'))) {
     return res.status(403).json({ error: 'Ouvre Arena sur l’ordinateur qui héberge la classe.' });
   }
-  res.set('Cache-Control', 'no-store').json(await getClassLink(req.app.locals.classPort));
+  if (!['GET', 'POST'].includes(req.method)) return res.sendStatus(405);
+  res.set('Cache-Control', 'no-store').json(await getClassLink(req.app.locals.classPort, req.method === 'POST'));
 }));
 
 r.route('/internet-share').all(auth(['professor']), wrap((req, res) => {
@@ -145,11 +147,12 @@ function own(req, res) {
 }
 
 function createAccount({ username, name, role, companyId, gameId, post }) {
-  const pw = randomPassword();
+  const nonce = role === 'ceo' ? crypto.randomBytes(24).toString('hex') : null;
+  const pw = nonce ? temporaryCode(nonce) : randomPassword();
   const un = uniqueUsername(username);
   const info = db
-    .prepare('INSERT INTO users(username,hash,role,name,company_id,game_id,post,must_change,created_at) VALUES(?,?,?,?,?,?,?,1,?)')
-    .run(un, bcrypt.hashSync(pw, 8), role, name, companyId, gameId, post, now());
+    .prepare('INSERT INTO users(username,hash,role,name,company_id,game_id,post,must_change,created_at,temporary_nonce) VALUES(?,?,?,?,?,?,?,1,?,?)')
+    .run(un, bcrypt.hashSync(pw, 8), role, name, companyId, gameId, post, now(), nonce);
   return { id: Number(info.lastInsertRowid), username: un, password: pw };
 }
 
@@ -270,7 +273,7 @@ r.post(
     if (!bcrypt.compareSync(String(oldPassword || ''), req.user.hash)) return res.status(400).json({ error: 'Ancien mot de passe incorrect' });
     if (!newPassword || String(newPassword).length < 8) return res.status(400).json({ error: '8 caractères minimum' });
     if (String(newPassword) === String(oldPassword)) return res.status(400).json({ error: 'Choisis un mot de passe différent' });
-    db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=0 WHERE id=?').run(bcrypt.hashSync(String(newPassword), 10), req.user.id);
+    db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=0, temporary_nonce=NULL WHERE id=?').run(bcrypt.hashSync(String(newPassword), 10), req.user.id);
     if (req.user.role === 'professor' && req.user.must_change) removeOwnerPasswordFile();
     hub.disconnectUser(req.user.id);
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
@@ -367,7 +370,7 @@ r.post('/student/games/:id/access', student, wrap((req, res) => {
       let id;
       if (ceo) {
         id = ceo.id;
-        db.prepare("UPDATE users SET name=?, hash='!', must_change=0, tv=tv+1 WHERE id=?").run(profile.name, id);
+        db.prepare("UPDATE users SET name=?, hash='!', must_change=0, temporary_nonce=NULL, tv=tv+1 WHERE id=?").run(profile.name, id);
       } else {
         const created = db.prepare(
           `INSERT INTO users(username,hash,role,name,company_id,game_id,post,must_change,created_at)
@@ -415,7 +418,7 @@ r.post('/student/enable-profile', playerAccount, wrap((req, res) => {
     return res.status(409).json({ error: 'Une invitation PDG est en cours pour cette équipe. Contacte ton professeur.' });
   }
   const profile = db.transaction(() => {
-    db.prepare("UPDATE users SET username=?, hash='!', tv=tv+1 WHERE id=?")
+    db.prepare("UPDATE users SET username=?, hash='!', temporary_nonce=NULL, tv=tv+1 WHERE id=?")
       .run(uniqueUsername('joueur' + account.id), account.id);
     const created = db.prepare("INSERT INTO users(username,hash,role,name,created_at) VALUES(?,?,'student',?,?)")
       .run(account.username, account.hash, account.name, now());
@@ -561,6 +564,31 @@ r.get(
     if (g) res.json(gameDetail(g));
   })
 );
+
+r.delete('/games/:id', professor, wrap((req, res) => {
+  const g = own(req, res);
+  if (!g) return;
+  const accounts = db.prepare('SELECT id FROM users WHERE game_id=?').all(g.id);
+  const profiles = db.prepare('SELECT student_id FROM student_games WHERE game_id=?').all(g.id);
+  db.transaction(() => {
+    // Older databases lack foreign keys on these tables.
+    for (const table of ['proposals', 'dossiers', 'deals', 'announcements', 'peer_evals', 'grading', 'settlements']) {
+      db.prepare(`DELETE FROM ${table} WHERE game_id=?`).run(g.id);
+    }
+    const companies = 'SELECT id FROM companies WHERE game_id=?';
+    for (const table of ['staff', 'pending_fx', 'decision_log']) {
+      db.prepare(`DELETE FROM ${table} WHERE company_id IN (${companies})`).run(g.id);
+    }
+    db.prepare(`DELETE FROM holdings WHERE holder IN (${companies}) OR issuer IN (${companies})`).run(g.id, g.id);
+    db.prepare('DELETE FROM logins WHERE user_id IN (SELECT id FROM users WHERE game_id=?)').run(g.id);
+    db.prepare('DELETE FROM users WHERE game_id=?').run(g.id);
+    db.prepare('DELETE FROM games WHERE id=?').run(g.id);
+  })();
+  for (const account of accounts) hub.disconnectUser(account.id);
+  for (const profile of profiles) hub.notifyProfile(profile.student_id);
+  hub.notify(g);
+  res.json({ ok: true });
+}));
 
 const act = (name, fn) =>
   r.post(
@@ -788,8 +816,7 @@ r.post(
     if (db.prepare('SELECT 1 FROM student_games WHERE account_id=?').get(u.id)) {
       return res.status(409).json({ error: 'Cet étudiant utilise le mot de passe de son profil personnel.' });
     }
-    const pw = randomPassword();
-    db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=1, suspended=0 WHERE id=?').run(bcrypt.hashSync(pw, 8), u.id);
+    const pw = resetAccountAccess(u);
     res.json({ company: u.name, username: u.username, password: pw });
   })
 );
@@ -847,6 +874,38 @@ r.post(
   })
 );
 
+function resetAccountAccess(u) {
+  const nonce = u.role === 'ceo' ? crypto.randomBytes(24).toString('hex') : null;
+  const password = nonce ? temporaryCode(nonce) : randomPassword();
+  db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=1, suspended=0, temporary_nonce=? WHERE id=?')
+    .run(bcrypt.hashSync(password, 8), nonce, u.id);
+  hub.disconnectUser(u.id);
+  return password;
+}
+
+r.get('/games/:id/companies/:cid/access', professor, wrap((req, res) => {
+  const g = own(req, res);
+  if (!g) return;
+  const account = db.prepare(`
+    SELECT u.username, u.must_change, u.suspended, u.temporary_nonce,
+      c.name AS company, p.username AS profile_username
+    FROM users u JOIN companies c ON c.id=u.company_id AND c.game_id=u.game_id
+    LEFT JOIN student_games sg ON sg.account_id=u.id
+    LEFT JOIN users p ON p.id=sg.student_id
+    WHERE u.role='ceo' AND u.game_id=? AND c.id=?
+  `).get(g.id, Number(req.params.cid));
+  if (!account) return res.status(404).json({ error: 'Compte PDG introuvable' });
+  const personal = Boolean(account.profile_username);
+  res.set('Cache-Control', 'no-store').json({
+    company: account.company,
+    username: account.profile_username || account.username,
+    gameCode: g.code,
+    personal,
+    password: !personal && !account.suspended && account.must_change && account.temporary_nonce
+      ? temporaryCode(account.temporary_nonce) : null,
+  });
+}));
+
 r.post(
   '/games/:id/companies/:cid/reset-password',
   auth(['professor']),
@@ -858,10 +917,9 @@ r.post(
     if (db.prepare('SELECT 1 FROM student_games WHERE account_id=?').get(u.id)) {
       return res.status(409).json({ error: 'Ce PDG utilise le mot de passe de son profil personnel.' });
     }
-    const pw = randomPassword();
-    db.prepare('UPDATE users SET hash=?, tv=tv+1, must_change=1, suspended=0 WHERE id=?').run(bcrypt.hashSync(pw, 8), u.id);
+    const pw = resetAccountAccess(u);
     const c = db.prepare('SELECT name FROM companies WHERE id=?').get(u.company_id);
-    res.json({ company: c.name, username: u.username, password: pw });
+    res.set('Cache-Control', 'no-store').json({ company: c.name, username: u.username, password: pw, gameCode: g.code });
   })
 );
 

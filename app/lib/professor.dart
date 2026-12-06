@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'company.dart';
 import 'professor_extra.dart';
@@ -219,6 +220,28 @@ class _ProfessorHomeState extends State<ProfessorHome> {
     );
   }
 
+  Future<void> _deleteGame(Map game) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer la partie ?'),
+        content: Text('La partie « ${game['name']} » et ses résultats seront supprimés définitivement. Les étudiants garderont leur profil Arena.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Supprimer la partie')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await s.api.delete('/games/${game['id']}');
+      await _load();
+      if (mounted) toast(context, 'Partie supprimée');
+    } catch (e) {
+      if (mounted) handleError(context, s, e);
+    }
+  }
+
   Widget _gameCard(Map game, ColorScheme scheme) {
     final running = game['status'] == 'running';
     return Card(
@@ -236,7 +259,13 @@ class _ProfessorHomeState extends State<ProfessorHome> {
           child: Text('${game['theme']} · ${game['companies']} entreprises\n${statusLabel(game['status'] as String)} · Code ${game['code']}'),
         ),
         isThreeLine: true,
-        trailing: const Icon(Icons.chevron_right),
+        trailing: PopupMenuButton<String>(
+          tooltip: 'Actions de la partie',
+          onSelected: (_) => _deleteGame(game),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'delete', child: Text('Supprimer la partie')),
+          ],
+        ),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GameScreen(session: s, gameId: game['id'] as int))),
       ),
     );
@@ -262,11 +291,12 @@ class _ClassLinkDialogState extends State<_ClassLinkDialog> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool activate = false}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final status = await widget.api.get('/class-link') as Map;
+      final result = activate ? await widget.api.post('/class-link') : await widget.api.get('/class-link');
+      final status = result as Map;
       if (mounted) setState(() {
         _status = status;
         _error = status['error'] as String?;
@@ -283,29 +313,37 @@ class _ClassLinkDialogState extends State<_ClassLinkDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final url = _status?['url'] as String?;
-    final port = _status?['port'] as int?;
+    final candidate = _status?['url'] as String?;
+    final url = candidate != null && Uri.tryParse(candidate)?.scheme == 'https' ? candidate : null;
+    final approval = Uri.tryParse(_status?['approval'] as String? ?? '');
     return AlertDialog(
       title: const Text('Lien Internet de la classe'),
       content: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Laisse Arena ouvert sur cet ordinateur. Les étudiants peuvent ouvrir le lien dans leur navigateur et se connecter à leur compte.'),
+          const Text('Partage le lien public sécurisé affiché ici. Les étudiants l’ouvrent dans leur navigateur, même sur les données mobiles. Laisse Arena ouvert sur cet ordinateur.'),
           if (_busy) const Padding(padding: EdgeInsets.only(top: 16), child: Text('Vérification du lien…')),
           if (url != null) Padding(
             padding: const EdgeInsets.only(top: 16), child: SelectableText(url)),
           if (_error != null) Padding(
             padding: const EdgeInsets.only(top: 16), child: Text(_error!)),
-          if (url == null && port != null) Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: SelectableText('tailscale funnel --bg http://127.0.0.1:$port'),
-          ),
+          if (_status?['installTailscale'] == true)
+            TextButton(
+              onPressed: () => launchUrl(Uri.parse('https://tailscale.com/download')),
+              child: const Text('Télécharger Tailscale'),
+            ),
+          if (approval?.scheme == 'https' && approval?.host == 'login.tailscale.com') ...[
+            TextButton(onPressed: () => launchUrl(approval!), child: const Text('Autoriser le partage dans Tailscale')),
+            SelectableText(approval.toString()),
+          ],
         ],
       )),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer la fenêtre')),
         TextButton(onPressed: _busy ? null : _load, child: const Text('Vérifier le lien')),
+        if (url == null && _status?['canActivate'] == true)
+          FilledButton(onPressed: _busy ? null : () => _load(activate: true), child: const Text('Activer le lien HTTPS')),
         if (url != null) FilledButton(onPressed: _busy ? null : () async {
           try {
             await Clipboard.setData(ClipboardData(text: url));
@@ -684,9 +722,39 @@ class _GameScreenState extends State<GameScreen> {
 
   Future<void> _showCred(Map<String, dynamic> r) async {
     if (!mounted) return;
-    await showCredentials(context, [
-      {'company': r['company'], 'username': r['username'], 'password': r['password']}
-    ]);
+    await showCredentials(context, [r]);
+  }
+
+  Future<void> _companyAccess(int cid) async {
+    final route = '/games/$gid/companies/$cid';
+    try {
+      final r = Map<String, dynamic>.from(await s.api.get('$route/access') as Map);
+      if (!mounted) return;
+      if (r['password'] != null) {
+        await _showCred(r);
+        return;
+      }
+      final personal = r['personal'] == true;
+      final reset = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Accès de ${r['company']}'),
+          content: SelectableText('Identifiant : ${r['username']}\nCode de la partie : ${r['gameCode']}\n\n'
+            '${personal ? 'Le PDG se connecte avec son profil étudiant.' : 'Un nouveau code provisoire remplacera le mot de passe actuel.'}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Fermer')),
+            if (!personal) FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Générer un nouveau code')),
+          ],
+        ),
+      );
+      if (reset == true && mounted) {
+        final generated = await s.api.post('$route/reset-password');
+        await _showCred(Map<String, dynamic>.from(generated as Map));
+        if (mounted) await _load();
+      }
+    } catch (e) {
+      if (mounted) handleError(context, s, e);
+    }
   }
 
   Widget _controls() {
@@ -811,17 +879,8 @@ class _GameScreenState extends State<GameScreen> {
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   OutlinedButton(onPressed: () => _act('block', {'companyId': cid, 'blocked': c['blocked'] != 1}), child: Text(c['blocked'] == 1 ? 'Débloquer' : 'Bloquer')),
-                  OutlinedButton(
-                    onPressed: () async {
-                      try {
-                        final r = await s.api.post('/games/$gid/companies/$cid/reset-password');
-                        await _showCred(Map<String, dynamic>.from(r as Map));
-                      } catch (e) {
-                        if (mounted) handleError(this.context, s, e);
-                      }
-                    },
-                    child: const Text('Nouveau mot de passe PDG'),
-                  ),
+                  if (c['bot'] == null)
+                    OutlinedButton(onPressed: () => _companyAccess(cid), child: const Text('Identifiant et code PDG')),
                   OutlinedButton(onPressed: () => _editCompany(c), child: const Text('Modifier les valeurs')),
                   OutlinedButton(onPressed: () => _newMedal(cid), child: const Text('Décerner une médaille')),
                   OutlinedButton(onPressed: () => Navigator.push(this.context, MaterialPageRoute(builder: (_) => CompanyScreen(session: s, viewGameId: gid, viewCompanyId: cid))), child: const Text('Voir comme le groupe')),

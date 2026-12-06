@@ -11,9 +11,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parent
-WINDOWS_EXE = "Business-War-Arena-1.4.0-Windows.exe"
-MAC_ARM = "Business-War-Arena-1.4.0-Mac-Apple-Silicon.zip"
-MAC_INTEL = "Business-War-Arena-1.4.0-Mac-Intel.zip"
+WINDOWS_EXE = "Business-War-Arena-1.5.0-Windows.exe"
+MAC_ARM = "Business-War-Arena-1.5.0-Mac-Apple-Silicon.zip"
+MAC_INTEL = "Business-War-Arena-1.5.0-Mac-Intel.zip"
 MAC_CONTENTS = "Business War.app/Contents/"
 MAC_SERVER = MAC_CONTENTS + "Resources/server/"
 
@@ -73,10 +73,13 @@ def windows(reference, share_runtime, output):
         with ZipFile(BytesIO(image[payload_magic:end])) as old:
             if "runtime/node.exe" not in old.namelist():
                 raise ValueError("Moteur Windows introuvable.")
+            if not share_runtime and "runtime/cloudflared.exe" not in old.namelist():
+                raise ValueError("Le fichier de référence doit contenir le moteur de partage.")
             with ZipFile(payload, "w", ZIP_DEFLATED, compresslevel=9) as new:
                 refresh_server(old, new, "server/")
-                new.write(share_runtime / "cloudflared-windows-amd64.exe", "runtime/cloudflared.exe")
-                new.write(share_runtime / "LICENSE-cloudflared.txt", "runtime/LICENSE-cloudflared.txt")
+                if share_runtime:
+                    new.write(share_runtime / "cloudflared-windows-amd64.exe", "runtime/cloudflared.exe")
+                    new.write(share_runtime / "LICENSE-cloudflared.txt", "runtime/LICENSE-cloudflared.txt")
         with ZipFile(payload) as check:
             damaged_file = check.testzip()
             if damaged_file:
@@ -99,8 +102,8 @@ def mac(reference, runtime, share_runtime, output):
             raise ValueError("Une signature macOS empêche la modification des ressources.")
         plist_path = MAC_CONTENTS + "Info.plist"
         settings = plistlib.loads(old.read(plist_path))
-        settings["CFBundleShortVersionString"] = "1.4.0"
-        settings["CFBundleVersion"] = "7"
+        settings["CFBundleShortVersionString"] = "1.5.0"
+        settings["CFBundleVersion"] = "8"
         replacements = {
             plist_path: plistlib.dumps(settings),
             resources + "Lancer Business War.command": (ROOT / "macos/Lancer Business War.command").read_bytes().replace(b"\r\n", b"\n"),
@@ -108,25 +111,10 @@ def mac(reference, runtime, share_runtime, output):
         }
         with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=9) as new:
             refresh_server(old, new, MAC_SERVER, replacements)
-            with open_tar(runtime, "r:gz") as tar:
-                prefix = runtime.name.removesuffix(".tar.gz")
-                for filename, original, permissions in [
-                    ("node", "bin/node", 0o100755), ("LICENSE", "LICENSE", 0o100644),
-                ]:
-                    entry = ZipInfo(resources + "runtime/" + filename)
-                    entry.create_system = 3
-                    entry.external_attr = permissions << 16
-                    with tar.extractfile(f"{prefix}/{original}") as data:
-                        new.writestr(entry, data.read(), ZIP_DEFLATED, compresslevel=6)
-            arch = "arm64" if "-arm64.tar.gz" in runtime.name else "amd64"
-            with open_tar(share_runtime / f"cloudflared-darwin-{arch}.tgz", "r:gz") as tar:
-                binary = next(member for member in tar.getmembers() if member.isfile() and Path(member.name).name == "cloudflared")
-                entry = ZipInfo(resources + "runtime/cloudflared")
-                entry.create_system = 3
-                entry.external_attr = 0o100755 << 16
-                with tar.extractfile(binary) as data:
-                    new.writestr(entry, data.read(), ZIP_DEFLATED, compresslevel=6)
-            new.write(share_runtime / "LICENSE-cloudflared.txt", resources + "runtime/LICENSE-cloudflared.txt")
+            if runtime:
+                add_mac_runtime(new, resources, runtime, share_runtime)
+            elif any(resources + "runtime/" + binary not in old.namelist() for binary in ("node", "cloudflared")):
+                raise ValueError("L’archive de référence doit contenir les deux moteurs macOS.")
     with ZipFile(output) as check:
         damaged_file = check.testzip()
         if damaged_file:
@@ -135,6 +123,28 @@ def mac(reference, runtime, share_runtime, output):
         if not launcher.external_attr >> 16 & 0o100:
             raise ValueError("Permission d’exécution du lanceur macOS manquante.")
     print(output.name, output.stat().st_size)
+
+
+def add_mac_runtime(new, resources, runtime, share_runtime):
+    with open_tar(runtime, "r:gz") as tar:
+        prefix = runtime.name.removesuffix(".tar.gz")
+        for filename, original, permissions in [
+            ("node", "bin/node", 0o100755), ("LICENSE", "LICENSE", 0o100644),
+        ]:
+            entry = ZipInfo(resources + "runtime/" + filename)
+            entry.create_system = 3
+            entry.external_attr = permissions << 16
+            with tar.extractfile(f"{prefix}/{original}") as data:
+                new.writestr(entry, data.read(), ZIP_DEFLATED, compresslevel=6)
+    arch = "arm64" if "-arm64.tar.gz" in runtime.name else "amd64"
+    with open_tar(share_runtime / f"cloudflared-darwin-{arch}.tgz", "r:gz") as tar:
+        binary = next(member for member in tar.getmembers() if member.isfile() and Path(member.name).name == "cloudflared")
+        entry = ZipInfo(resources + "runtime/cloudflared")
+        entry.create_system = 3
+        entry.external_attr = 0o100755 << 16
+        with tar.extractfile(binary) as data:
+            new.writestr(entry, data.read(), ZIP_DEFLATED, compresslevel=6)
+    new.write(share_runtime / "LICENSE-cloudflared.txt", resources + "runtime/LICENSE-cloudflared.txt")
 
 
 def android(output):
@@ -167,11 +177,9 @@ if __name__ == "__main__":
     else:
         if not args.reference:
             parser.error("--reference est nécessaire pour récupérer les moteurs d’origine.")
-        if not args.share_runtime:
-            parser.error("--share-runtime doit contenir les moteurs Cloudflare vérifiés et leur licence.")
         if args.platform == "windows":
             windows(args.reference, args.share_runtime, args.destination)
         else:
-            if not args.runtime:
-                parser.error("--runtime doit désigner le moteur Node.js officiel pour ce Mac.")
+            if bool(args.runtime) != bool(args.share_runtime):
+                parser.error("Pour remplacer les moteurs macOS, indique --runtime et --share-runtime ensemble.")
             mac(args.reference, args.runtime, args.share_runtime, args.destination)
