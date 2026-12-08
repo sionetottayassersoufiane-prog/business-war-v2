@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -284,6 +285,8 @@ class _ClassLinkDialogState extends State<_ClassLinkDialog> {
   bool _busy = false;
   Map? _status;
   String? _error;
+  Timer? _verification;
+  int _retries = 0;
 
   @override
   void initState() {
@@ -291,16 +294,38 @@ class _ClassLinkDialogState extends State<_ClassLinkDialog> {
     _load();
   }
 
-  Future<void> _load({bool activate = false}) async {
+  @override
+  void dispose() {
+    _verification?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool activate = false, bool automatic = false, bool copy = false}) async {
     if (_busy) return;
+    _verification?.cancel();
+    if (!automatic) _retries = 0;
     setState(() => _busy = true);
     try {
       final result = activate ? await widget.api.post('/class-link') : await widget.api.get('/class-link');
       final status = result as Map;
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _status = status;
         _error = status['error'] as String?;
       });
+      if (status['pending'] == true && _retries < 15) {
+        _retries++;
+        _verification = Timer(const Duration(seconds: 4), () => _load(automatic: true));
+      }
+      final link = _verifiedUrl(status);
+      if (copy && link != null) {
+        try {
+          await Clipboard.setData(ClipboardData(text: link));
+          if (mounted) toast(context, 'Lien vérifié et copié');
+        } catch (_) {
+          if (mounted) toast(context, 'Sélectionne le lien affiché pour le copier.');
+        }
+      }
     } catch (error) {
       if (mounted) setState(() {
         _status = null;
@@ -311,10 +336,14 @@ class _ClassLinkDialogState extends State<_ClassLinkDialog> {
     }
   }
 
+  String? _verifiedUrl(Map? status) {
+    final candidate = status?['url'] as String?;
+    return candidate != null && Uri.tryParse(candidate)?.scheme == 'https' ? candidate : null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final candidate = _status?['url'] as String?;
-    final url = candidate != null && Uri.tryParse(candidate)?.scheme == 'https' ? candidate : null;
+    final url = _verifiedUrl(_status);
     final approval = Uri.tryParse(_status?['approval'] as String? ?? '');
     return AlertDialog(
       title: const Text('Lien Internet de la classe'),
@@ -324,8 +353,10 @@ class _ClassLinkDialogState extends State<_ClassLinkDialog> {
         children: [
           const Text('Partage le lien public sécurisé affiché ici. Les étudiants l’ouvrent dans leur navigateur, même sur les données mobiles. Laisse Arena ouvert sur cet ordinateur.'),
           if (_busy) const Padding(padding: EdgeInsets.only(top: 16), child: Text('Vérification du lien…')),
-          if (url != null) Padding(
-            padding: const EdgeInsets.only(top: 16), child: SelectableText(url)),
+          if (url != null && !_busy) ...[
+            const Padding(padding: EdgeInsets.only(top: 16), child: Text('Page de connexion et temps réel vérifiés sur Internet.')),
+            SelectableText(url),
+          ],
           if (_error != null) Padding(
             padding: const EdgeInsets.only(top: 16), child: Text(_error!)),
           if (_status?['installTailscale'] == true)
@@ -344,14 +375,8 @@ class _ClassLinkDialogState extends State<_ClassLinkDialog> {
         TextButton(onPressed: _busy ? null : _load, child: const Text('Vérifier le lien')),
         if (url == null && _status?['canActivate'] == true)
           FilledButton(onPressed: _busy ? null : () => _load(activate: true), child: const Text('Activer le lien HTTPS')),
-        if (url != null) FilledButton(onPressed: _busy ? null : () async {
-          try {
-            await Clipboard.setData(ClipboardData(text: url));
-            if (context.mounted) toast(context, 'Lien copié');
-          } catch (_) {
-            if (context.mounted) toast(context, 'Sélectionne le lien affiché pour le copier.');
-          }
-        }, child: const Text('Copier le lien')),
+        if (url != null) FilledButton(onPressed: _busy ? null : () => _load(copy: true),
+          child: const Text('Copier le lien')),
       ],
     );
   }

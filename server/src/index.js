@@ -18,6 +18,10 @@ app.get('/health', (req, res) => {
   res.set('Cache-Control', 'no-store').set('X-Arena-Instance', instance)
     .json({ ok: true, now: Date.now() });
 });
+app.get('/', (req, res, next) => {
+  if (!req.arenaPublic || req.query.espace !== undefined) return next();
+  res.set('Cache-Control', 'no-store').redirect('/?espace=etudiant');
+});
 app.use('/api', routes);
 app.use('/api', require('./routes2'));
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -38,6 +42,7 @@ if (Number.isInteger(classPort) && classPort > 0 && classPort <= 65535) {
   // Funnel connects only to this loopback listener. Its requests cannot access local setup.
   const publicServer = http.createServer((req, res) => {
     req.arenaPublic = true;
+    res.setHeader('X-Arena-Instance', instance);
     app(req, res);
   });
   publicServer.on('error', error => console.error('Lien de classe indisponible :', error.code || error.message));

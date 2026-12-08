@@ -5,6 +5,7 @@ const { request } = require('node:https');
 const { BlockList, isIPv4 } = require('node:net');
 const path = require('node:path');
 const { promisify } = require('node:util');
+const WebSocket = require('ws');
 
 const instance = randomUUID();
 const run = promisify(execFile);
@@ -62,20 +63,70 @@ function publicAddresses(answers) {
     isIPv4(record.data) && !privateAddresses.check(record.data)).map(record => record.data);
 }
 
-function verifyPublicEdge(url, address) {
+function publicOptions(address) {
+  return {
+    agent: false, family: 4, autoSelectFamily: false,
+    lookup: (_, __, done) => done(null, address, 4),
+    signal: AbortSignal.timeout(6000),
+  };
+}
+
+function checkPage(url, address, expectedInstance, { method = 'GET', contentType, marker }) {
   return new Promise((resolve, reject) => {
-    const probe = request(new URL('/health', url), {
-      agent: false, family: 4, autoSelectFamily: false,
-      lookup: (_, __, done) => done(null, address, 4),
-      signal: AbortSignal.timeout(4000),
-    }, response => {
-      response.resume();
-      if (response.statusCode === 200 && response.headers['x-arena-instance'] === instance) resolve();
-      else reject(new Error('La destination publique ne correspond pas à ce serveur Arena.'));
+    const probe = request(url, { ...publicOptions(address), method }, response => {
+      const type = response.headers['content-type'] || '';
+      if (response.statusCode !== 200 || response.headers['x-arena-instance'] !== expectedInstance || !contentType.test(type)) {
+        response.resume();
+        reject(new Error('Réponse incorrecte pour ' + url.pathname));
+        return;
+      }
+      if (!marker) {
+        response.resume();
+        resolve();
+        return;
+      }
+      let content = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => {
+        content += chunk;
+        if (content.length > 32000) response.destroy(new Error('Page de connexion inattendue'));
+      });
+      response.on('error', reject);
+      response.on('end', () => {
+        if (content.includes(marker)) resolve();
+        else reject(new Error('Page de connexion Arena introuvable'));
+      });
     });
     probe.on('error', reject);
     probe.end();
   });
+}
+
+async function verifyPublicEdge(url, address, expectedInstance = instance) {
+  const assets = { method: 'HEAD', contentType: /(?:java|ecma)script/i };
+  const live = new URL('/ws', url);
+  live.protocol = 'wss:';
+  const liveCheck = new Promise((resolve, reject) => {
+    const socket = new WebSocket(live, {
+      ...publicOptions(address), handshakeTimeout: 6000,
+    });
+    const timeout = setTimeout(() => socket.terminate(), 6000);
+    socket.on('error', reject);
+    socket.on('close', code => {
+      clearTimeout(timeout);
+      if (code === 1008) resolve();
+      else reject(new Error('Connexion temps réel Arena inaccessible'));
+    });
+  });
+  await Promise.all([
+    checkPage(new URL('/health', url), address, expectedInstance, { contentType: /application\/json/i }),
+    checkPage(new URL('/?espace=etudiant', url), address, expectedInstance, {
+      contentType: /text\/html/i, marker: '<title>Business War Arena</title>',
+    }),
+    checkPage(new URL('/arena-final-bootstrap.js', url), address, expectedInstance, assets),
+    checkPage(new URL('/arena-final.dart.js', url), address, expectedInstance, assets),
+    liveCheck,
+  ]);
 }
 
 async function getClassLink(port, activate = false) {
@@ -116,7 +167,7 @@ async function getClassLink(port, activate = false) {
     if (failed) return {
       canActivate: true, error: 'Tailscale a bloqué l’activation. Vérifie que Funnel est autorisé, puis réessaie.',
     };
-    return { error: 'Partage demandé. Attends la disponibilité publique, puis clique sur Vérifier le lien.' };
+    return { pending: true, error: 'Tailscale prépare le lien public. La vérification continue automatiquement.' };
   }
   try {
     const dns = new URL('https://dns.google/resolve');
@@ -129,8 +180,8 @@ async function getClassLink(port, activate = false) {
     url.searchParams.set('espace', 'etudiant');
     return { url: url.href };
   } catch (_) {
-    return { error: 'Le lien ne répond pas encore sur Internet. Laisse Arena et Tailscale ouverts, puis vérifie à nouveau.' };
+    return { pending: true, error: 'Arena attend la page de connexion et le temps réel sur Internet. Laisse Arena et Tailscale ouverts.' };
   }
 }
 
-module.exports = { configuredUrl, defaultPort, getClassLink, instance, publicAddresses, portInUse };
+module.exports = { configuredUrl, defaultPort, getClassLink, instance, publicAddresses, portInUse, verifyPublicEdge };

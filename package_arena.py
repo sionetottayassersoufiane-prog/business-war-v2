@@ -11,9 +11,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parent
-WINDOWS_EXE = "Business-War-Arena-1.5.0-Windows.exe"
-MAC_ARM = "Business-War-Arena-1.5.0-Mac-Apple-Silicon.zip"
-MAC_INTEL = "Business-War-Arena-1.5.0-Mac-Intel.zip"
+WINDOWS_EXE = "Business-War-Arena-1.6.0-Windows.exe"
+MAC_ARM = "Business-War-Arena-1.6.0-Mac-Apple-Silicon.zip"
+MAC_INTEL = "Business-War-Arena-1.6.0-Mac-Intel.zip"
 MAC_CONTENTS = "Business War.app/Contents/"
 MAC_SERVER = MAC_CONTENTS + "Resources/server/"
 
@@ -102,8 +102,8 @@ def mac(reference, runtime, share_runtime, output):
             raise ValueError("Une signature macOS empêche la modification des ressources.")
         plist_path = MAC_CONTENTS + "Info.plist"
         settings = plistlib.loads(old.read(plist_path))
-        settings["CFBundleShortVersionString"] = "1.5.0"
-        settings["CFBundleVersion"] = "8"
+        settings["CFBundleShortVersionString"] = "1.6.0"
+        settings["CFBundleVersion"] = "9"
         replacements = {
             plist_path: plistlib.dumps(settings),
             resources + "Lancer Business War.command": (ROOT / "macos/Lancer Business War.command").read_bytes().replace(b"\r\n", b"\n"),

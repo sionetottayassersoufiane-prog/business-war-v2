@@ -7,7 +7,7 @@ function attach(server, verify) {
     const token = new URL(req.url, 'http://localhost').searchParams.get('token') || '';
     const u = verify(token);
     if (!u) {
-      ws.close();
+      ws.close(1008, 'Session requise');
       return;
     }
     const c = { ws, meta: { userId: u.id, role: u.role, gameId: u.game_id, companyId: u.company_id, profileId: u.student_profile_id } };

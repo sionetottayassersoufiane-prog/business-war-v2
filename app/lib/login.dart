@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'session.dart';
 import 'theme.dart';
@@ -117,6 +118,14 @@ class _LoginScreenState extends State<LoginScreen> {
             icon: const Icon(Icons.school_outlined),
             label: const Text('Créer un profil étudiant'),
           ),
+          if (s.studentLink)
+            TextButton(
+              onPressed: busy ? null : () => launchUrl(
+                Uri.base.replace(queryParameters: {'espace': 'professeur'}),
+                webOnlyWindowName: '_self',
+              ),
+              child: const Text('Espace professeur'),
+            ),
           if (!s.studentLink) ...[
           const SizedBox(height: 18),
           DecoratedBox(
