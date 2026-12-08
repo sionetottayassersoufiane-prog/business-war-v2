@@ -1,0 +1,59 @@
+name: Vérifier une classe Arena depuis Internet
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Commit de la branche Arena à contrôler
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  classe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Installer les dépendances du serveur de test
+        run: npm ci --omit=dev --prefix server
+      - name: Télécharger le relais de test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=cloudflared-linux-amd64
+          release=2026.12.0
+          gh release download "$release" --repo cloudflare/cloudflared --pattern "$name" --dir "$RUNNER_TEMP"
+          digest="$(gh api "repos/cloudflare/cloudflared/releases/tags/$release" --jq ".assets[] | select(.name == \"$name\") | .digest")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          (cd "$RUNNER_TEMP" && printf '%s  %s\n' "${digest#sha256:}" "$name" | sha256sum --check)
+          chmod +x "$RUNNER_TEMP/$name"
+      - name: Vérifier le parcours étudiant derrière un relais HTTPS public
+        run: |
+          set -euo pipefail
+          export DATA_DIR="$(mktemp -d)"
+          export BUSINESS_WAR_HOST=127.0.0.1 BUSINESS_WAR_HOSTED=0 PORT=3016 ARENA_CLASS_PORT=39176
+          export BASE="http://127.0.0.1:$PORT"
+          node server/src/index.js > "$RUNNER_TEMP/arena.log" 2>&1 &
+          server=$!
+          "$RUNNER_TEMP/cloudflared-linux-amd64" tunnel --protocol http2 --no-autoupdate \
+            --url "http://127.0.0.1:$ARENA_CLASS_PORT" > "$RUNNER_TEMP/arena-relay.log" 2>&1 &
+          relay=$!
+          trap 'kill "$relay" "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            kill -0 "$server" "$relay" || break
+            url="$(grep -Pom1 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/arena-relay.log" || true)"
+            if [[ -n "$url" ]] && curl -fsS --max-time 4 "$url/health" >/dev/null 2>&1; then
+              ARENA_TEST_PUBLIC_URL="$url" node server/test/public-class.js
+              exit
+            fi
+            sleep 2
+          done
+          tail -15 "$RUNNER_TEMP/arena.log"
+          tail -25 "$RUNNER_TEMP/arena-relay.log"
+          exit 1
